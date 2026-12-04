@@ -245,7 +245,7 @@ export async function mountHome(root, ctx) {
         h('span', {}, 'Part of the ',
           h('a', { href: 'https://blazingdrako.github.io/pteronautics/', target: '_blank', rel: 'noopener' }, 'Pteronautics'), ' family: ',
           h('a', { href: 'https://blazingdrako.github.io/pteronautics-atlas/', target: '_blank', rel: 'noopener' }, 'Atlas'), ' · ',
-          h('a', { href: 'https://blazingdrako.github.io/pteronautics-works/', target: '_blank', rel: 'noopener' }, 'Works'), ' · Loom'),
+          h('a', { href: 'https://blazingdrako.github.io/pteronautics-hangar/works/', target: '_blank', rel: 'noopener' }, 'Works'), ' · Loom'),
         h('span', { class: 'home-credit' }, 'Made by Andrew Aguiar'),
         h('span', { class: 'mono' }, `Loom ${VERSION} · GPLv3`)),
       fileInput);
