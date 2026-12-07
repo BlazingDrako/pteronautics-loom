@@ -1,5 +1,5 @@
 // The project workspace: the model browser (resizable, or hidden), tabs (the open views and
-// diagrams), the floating properties panel, the project menu and the status bar.
+// diagrams), the floating properties panel, the project menu, and the save state in the top bar.
 import { h, icon, brandMark, formatKeys, toast, resolvedTheme, toggleTheme } from './dom.js';
 import { createTree, kindBadge } from './tree.js';
 import { createPropsPanel } from './props.js';
@@ -20,7 +20,7 @@ import { createGenericTableView } from '../views/gtable.js';
 import { replaceDialog } from './replace.js';
 import { bulkEditDialog, kindWithin } from './bulk.js';
 import { createVHomeView } from '../views/vhome.js';
-import { nextReqId, coverage, pct } from '../model/trace.js';
+import { nextReqId } from '../model/trace.js';
 import { populateReq } from '../canvas/populate.js';
 import { createTextPane } from './textpane.js';
 import { createSequenceView } from '../canvas/sdview.js';
@@ -638,7 +638,7 @@ export function mountWorkspace(root, ctx) {
       if (Object.keys(disk).length && signature(disk) !== meta.folder.sig) { folderState = 'conflict'; paintStatus(); await resolveConflict(); }
     } catch { folderState = 'error'; paintStatus(); }
   }
-  /** The status bar's folder button. */
+  /** The top bar's folder button. */
   function folderPill() {
     if (!meta.folder) return null;
     const n = meta.folder.name;
@@ -702,9 +702,12 @@ export function mountWorkspace(root, ctx) {
       pane.syncSelection(selected);
     } else if (!want && pane) { pane.dispose(); pane.el.remove(); pane = null; }
   }
-  const status = h('footer', { class: 'statusbar k-strip', 'aria-label': 'Readouts' });
+  // where the project is saved (and its folder, if linked), beside its name in the top bar
+  const status = h('span', { class: 'top-status', role: 'status' });
+  /** The problem count on the top bar's Problems button. */
+  const probBadge = h('span', { class: 'prob-badge', hidden: true });
   const crumbs = h('nav', { class: 'where', 'aria-label': 'Where you are' });
-  const mainEl = h('main', { class: 'main' }, tabbar, crumbs, workrow, status);
+  const mainEl = h('main', { class: 'main' }, tabbar, crumbs, workrow);
   function paintProblems() {
     const want = settings.get().problems;
     if (want && !problemsPanel) {
@@ -721,16 +724,28 @@ export function mountWorkspace(root, ctx) {
     if (ev.key === 'Escape' && filterInput.value) { ev.stopPropagation(); filterInput.value = ''; tree.setFilter(''); }
     else if (ev.key === 'ArrowDown') { ev.preventDefault(); /** @type {HTMLElement | null} */ (tree.el.querySelector('.ti-name.hit')?.closest('.ti') || tree.el.querySelector('.ti'))?.focus(); }
   });
+  // the fold button: collapses what is open (inside the layers first, then the layers), or opens the layers when all is folded
+  const foldBtn = h('button', { class: 'icon-btn xs', type: 'button', onclick: () => { tree.collapseAll(); paintFold(); } });
+  function paintFold() {
+    const open = tree.anyOpen(), l = open ? 'Collapse all' : 'Open the layers';
+    foldBtn.setAttribute('aria-label', l); foldBtn.title = l;
+    foldBtn.replaceChildren(icon(open ? 'collapse' : 'expand'));
+  }
+  paintFold();
+  foldBtn.addEventListener('pointerenter', paintFold);
+  foldBtn.addEventListener('focus', paintFold);
+  tree.el.addEventListener('click', () => requestAnimationFrame(paintFold));
+  tree.el.addEventListener('keyup', () => requestAnimationFrame(paintFold));
   const sidebar = h('aside', { class: 'sidebar', 'aria-label': 'Model' },
     h('div', { class: 'nav-group side-title' }, h('span', { class: 'grow' }, 'Model'),
       h('button', { class: 'icon-btn xs', type: 'button', 'aria-label': 'Add an element', title: 'Add an element where the selection is', 'aria-haspopup': 'menu', onclick: (/** @type {Event} */ e) => addHereMenu(/** @type {HTMLElement} */ (e.currentTarget)) }, icon('plus')),
-      h('button', { class: 'icon-btn xs', type: 'button', 'aria-label': 'Collapse all', title: 'Collapse all', onclick: () => tree.collapseAll() }, icon('collapse')),
+      foldBtn,
       h('button', { class: 'icon-btn xs', type: 'button', 'aria-label': 'Browser options', title: 'Browser options', 'aria-haspopup': 'menu', onclick: (/** @type {Event} */ e) => popupMenu(/** @type {HTMLElement} */ (e.currentTarget), [
         { label: 'New set (a top-level folder of your own)', run: () => newSet() },
         { label: `Framework: ${frameworkOf(model).name}…`, run: () => chooseFramework() },
         'sep',
         { label: `${settings.get().treeLines ? '✓ ' : ''}Show lines (flows, transitions, connectors)`, run: () => settings.update((st) => { st.treeLines = !st.treeLines; }) },
-        { label: 'Collapse all', run: () => tree.collapseAll() },
+        { label: tree.anyOpen() ? 'Collapse all' : 'Open the layers', run: () => { tree.collapseAll(); paintFold(); } },
         { label: settings.get().density === 'compact' ? 'Comfortable spacing' : 'Compact spacing', run: () => settings.update((st) => { st.density = st.density === 'compact' ? 'comfortable' : 'compact'; }) },
       ], { title: 'Model browser' }) }, icon('more')),
       h('button', { class: 'icon-btn xs', type: 'button', 'aria-label': 'Hide the model browser', title: `Hide the model browser (${formatKeys('Mod+B')})`, onclick: () => commands.run('view.sidebar') }, icon('sidebar'))),
@@ -845,14 +860,6 @@ export function mountWorkspace(root, ctx) {
       { label: 'New profile (your own stereotypes)', run: () => newProfile() },
     ], { title: model.root().name });
   }
-  /** The notation switch (the status bar). @param {HTMLElement} anchor */
-  function notationMenu(anchor) {
-    const cur = notation();
-    popupMenu(anchor, /** @type {const} */ ([['sysml', 'SysML', 'Block, part property, block definition diagram'], ['v2', 'SysML v2', 'part def, part, general view'], ['guided', 'Guided', 'Plain words, for newcomers']]).map(([v, label, hint]) => ({
-      label: `${cur === v ? '✓ ' : ''}${label}`, hint, run: () => commands.run(`notation.${v}`),
-    })), { title: 'Notation' });
-  }
-
   function paintTop() {
     const st = settings.get();
     top.replaceChildren(...[
@@ -862,13 +869,14 @@ export function mountWorkspace(root, ctx) {
         h('a', { href: '#/', class: 'crumb-link' }, 'Projects'), h('span', { class: 'sep' }, '/'),
         h('button', { class: 'crumb-project', type: 'button', 'aria-haspopup': 'menu', title: 'Project: settings, files, exchange and more', onclick: (/** @type {Event} */ e) => projectMenu(/** @type {HTMLElement} */ (e.currentTarget)) },
           h('b', { class: 'crumb-current' }, model.root().name), icon('chevDown'))),
+      status,
       h('div', { class: 'grow' }),
       h('div', { class: 'undo-group' },
         h('button', { class: 'icon-btn', type: 'button', disabled: model.canUndo() ? undefined : true, 'aria-label': 'Undo', title: model.canUndo() ? `Undo ${model.undoLabel()} (${formatKeys('Mod+Z')})` : 'Nothing to undo', onclick: () => commands.run('edit.undo') }, icon('undo')),
         h('button', { class: 'icon-btn', type: 'button', disabled: model.canRedo() ? undefined : true, 'aria-label': 'Redo', title: model.canRedo() ? `Redo ${model.redoLabel()} (${formatKeys('Mod+Shift+Z')})` : 'Nothing to redo', onclick: () => commands.run('edit.redo') }, icon('redo'))),
       h('div', { class: 'top-tools' },
         h('button', { class: 'icon-btn' + (st.textPane ? ' on' : ''), type: 'button', 'aria-label': 'SysML v2 text', 'aria-pressed': String(st.textPane), title: `SysML v2 text (${formatKeys('Mod+E')})`, onclick: () => commands.run('view.text') }, icon('code')),
-        h('button', { class: 'icon-btn' + (st.problems ? ' on' : ''), type: 'button', 'aria-label': 'Problems', 'aria-pressed': String(st.problems), title: `Problems (${formatKeys('Mod+Shift+M')})`, onclick: () => commands.run('view.problems') }, icon('alert')),
+        h('button', { class: 'icon-btn' + (st.problems ? ' on' : ''), type: 'button', 'aria-label': 'Problems', 'aria-pressed': String(st.problems), title: `Problems (${formatKeys('Mod+Shift+M')})`, onclick: () => commands.run('view.problems') }, icon('alert'), probBadge),
         h('button', { class: 'icon-btn' + (props.isOpen() ? ' on' : ''), type: 'button', 'aria-label': 'Properties', 'aria-pressed': String(props.isOpen()), title: `Properties of the selection (${formatKeys('Mod+.')}, or double-click an element)`, onclick: () => toggleProps() }, icon('panel'))),
       h('div', { class: 'gb-cluster' },
         h('button', { class: 'gb-btn gb-search palette-trigger', type: 'button', onclick: () => commands.run('palette.open'), 'aria-label': 'Search the model or run a command', title: `Search the model or run a command (${formatKeys('Mod+K')})` },
@@ -914,54 +922,15 @@ export function mountWorkspace(root, ctx) {
       h('div', { class: 'lgrid' }, layerCards)));
   }
 
-  // the readout strip under the views: coverage measured from the model (worked out a moment after edits), problems, and the file
-  /** @type {import('../model/trace.js').Coverage | null} */
-  let cov = null;
-  let covTimer = 0;
-  let covVersion = -1;
-  function refreshCoverage() {
-    if (covVersion === modelRev) return;
-    clearTimeout(covTimer);
-    covTimer = window.setTimeout(() => { try { cov = coverage(model); covVersion = modelRev; } catch { cov = null; } paintStatus(); }, cov ? 300 : 0);
-  }
   function paintStatus() {
-    const st = settings.get();
-    refreshCoverage();
-    /** A readout: label, the number, a detail line, and a bar for how far along. */
-    const ro = (/** @type {string} */ label, /** @type {{ total: number, done: number } | null} */ m, /** @type {string} */ open, /** @type {string} */ what) => {
-      const p = m ? pct(m) : 0;
-      return h('button', { class: 'k-ro' + (m && m.total && p < 100 ? ' partial' : ''), type: 'button', style: { '--p': `${p}%` }, title: m ? `${label}: ${m.done} of ${m.total} ${what}. Open the ${open === 'v:trace' ? 'RFLP trace' : 'Systems V'}` : label, onclick: () => openDiagram(open) },
-        h('span', { class: 'k-ro-l' }, label),
-        h('span', { class: 'k-ro-v' }, h('b', {}, m && m.total ? `${p}%` : '–'), h('span', { class: 'k-ro-d' }, m ? `${m.done}/${m.total}` : '')));
-    };
     status.replaceChildren(...[
-      ro('Satisfied', cov?.satisfied || null, 'v:home', 'requirements satisfied'),
-      ro('Verified', cov?.verified || null, 'v:home', 'requirements verified'),
-      ro('Allocated', cov?.functions || null, 'v:trace', 'functions allocated'),
-      ro('Realized', cov?.logical || null, 'v:trace', 'logical blocks realized physically'),
-      problemsPill(),
-      h('div', { class: 'strip-meta' },
-        h('span', { class: 'save-state ' + saveState }, h('span', { class: 'ok-dot' }), saveState === 'saved' ? 'Saved on this device' : saveState === 'saving' ? 'Saving…' : 'Not saved'),
-        h('span', { class: 'mono' }, `${(model.elementCount() - 1 - model.sets().length)} elements`),
-        folderPill(),
-        h('button', { class: 'pill notation-pill', type: 'button', 'aria-haspopup': 'menu', title: 'Change the notation: the names Loom uses (the model stays the same)', onclick: (/** @type {Event} */ e) => notationMenu(/** @type {HTMLElement} */ (e.currentTarget)) }, st.notation === 'guided' ? 'Guided' : st.notation === 'v2' ? 'SysML v2' : 'SysML', icon('chevDown'))),
+      h('span', { class: 'save-state ' + saveState, title: saveState === 'saved' ? 'Every change is saved on this device' : saveState === 'saving' ? 'Saving…' : 'Not saved: changes could not be stored' }, h('span', { class: 'ok-dot' }), h('span', { class: 'save-l' }, saveState === 'saved' ? 'Saved' : saveState === 'saving' ? 'Saving…' : 'Not saved')),
+      folderPill(),
     ].filter((x) => x !== null));
-  }
-
-  /** The status bar's problem counts: click to show or hide the problems panel. */
-  function problemsPill() {
-    const r = validator.report(), c = r.counts;
-    const shown = settings.get().problems;
-    if (r.version < 0) return h('span', { class: 'k-ro no-bar prob-ro', title: 'Checking the model against the rules' }, h('span', { class: 'k-ro-l' }, 'Problems'), h('span', { class: 'k-ro-v' }, h('b', {}, '…'), h('span', { class: 'k-ro-d' }, 'checking')));
-    const total = c.error + c.warning + c.info;
-    return h('button', { class: 'k-ro no-bar prob-ro' + (c.error ? ' has-error' : c.warning ? ' has-warning' : ''), type: 'button', 'aria-pressed': String(shown),
-      title: `${total ? `${c.error} errors, ${c.warning} warnings, ${c.info} notes` : 'No problems'}. ${shown ? 'Hide' : 'Show'} the problems panel (${formatKeys('Mod+Shift+M')})`,
-      onclick: () => commands.run('view.problems') },
-    h('span', { class: 'k-ro-l' }, 'Problems'),
-    h('span', { class: 'k-ro-v' }, h('b', {}, String(total)),
-      h('span', { class: 'k-ro-d prob-counts' }, total
-        ? [c.error ? h('span', { class: 'sev-error' }, icon(SEV_ICON.error), String(c.error)) : null, c.warning ? h('span', { class: 'sev-warning' }, icon(SEV_ICON.warning), String(c.warning)) : null, c.info ? h('span', { class: 'sev-info' }, icon(SEV_ICON.info), String(c.info)) : null]
-        : [icon('check'), 'none'])));
+    const r = validator.report(), c = r.counts, total = r.version < 0 ? 0 : c.error + c.warning + c.info;
+    probBadge.hidden = !total;
+    probBadge.textContent = total > 99 ? '99+' : String(total);
+    probBadge.className = 'prob-badge' + (c.error ? ' sev-error' : c.warning ? ' sev-warning' : ' sev-info');
   }
 
   function paintTabs() {
@@ -1145,7 +1114,7 @@ export function mountWorkspace(root, ctx) {
       const p = problemsPanel?.step(dir);
       if (p) toast(p.message);
     },
-    dispose() { setViewsMenu(false); viewsMenu.remove(); removeEventListener('themechange', paintThemeBtn); clearTimeout(covTimer); props.dispose(); pane?.dispose(); clearTimeout(saveTimer); flush(); unsub(); unsubSettings(); unsubValid(); validator.dispose(); removeEventListener('beforeunload', onUnload); views.forEach((v) => v.dispose()); },
+    dispose() { setViewsMenu(false); viewsMenu.remove(); removeEventListener('themechange', paintThemeBtn); props.dispose(); pane?.dispose(); clearTimeout(saveTimer); flush(); unsub(); unsubSettings(); unsubValid(); validator.dispose(); removeEventListener('beforeunload', onUnload); views.forEach((v) => v.dispose()); },
   };
 }
 

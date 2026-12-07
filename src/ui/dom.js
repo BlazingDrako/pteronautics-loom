@@ -76,6 +76,7 @@ const ICONS = {
   grip: '<g fill="currentColor" stroke="none"><circle cx="9" cy="7" r="1.4"/><circle cx="15" cy="7" r="1.4"/><circle cx="9" cy="12" r="1.4"/><circle cx="15" cy="12" r="1.4"/><circle cx="9" cy="17" r="1.4"/><circle cx="15" cy="17" r="1.4"/></g>',
   sidebar: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4 V20"/>',
   collapse: '<path d="M7 4 L12 9 L17 4 M7 20 L12 15 L17 20"/>',
+  expand: '<path d="M7 9 L12 4 L17 9 M7 15 L12 20 L17 15"/>',
   pointer: '<path d="M6 3 L18 13 L12.5 13.6 L15.5 20 L13 21 L10 14.8 L6 18.5 Z"/>',
   grid: '<rect x="3" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.5"/>',
   vee: '<path d="M3 5 L12 19 L21 5"/><path d="M7.5 5 H3 M21 5 H16.5"/>',

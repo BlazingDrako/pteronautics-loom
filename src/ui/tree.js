@@ -502,10 +502,15 @@ export function createTree(ctx) {
     if (hadFocus && !renaming) focusSelected();
   }
 
-  /** Fold everything except the layers. */
+  /** Whether anything is open: then the fold button collapses, else it opens the layers. */
+  function anyOpen() { return ctx.model.sets().some((l) => ctx.expanded.has(l.id)) || [...ctx.expanded].some((id) => ctx.model.get(id)?.owner && ctx.model.get(id)?.owner !== ctx.model.root().id); }
+  /** Fold step by step: what is open inside the layers first, then the layers; with everything folded, open the layers. */
   function collapseAll() {
     const rootId = ctx.model.root().id;
-    for (const id of [...ctx.expanded]) if (ctx.model.get(id)?.owner !== rootId) ctx.expanded.delete(id);
+    const inner = [...ctx.expanded].filter((id) => { const o = ctx.model.get(id)?.owner; return o && o !== rootId; });
+    if (inner.length) for (const id of inner) ctx.expanded.delete(id);
+    else if (anyOpen()) for (const l of ctx.model.sets()) ctx.expanded.delete(l.id);
+    else for (const l of ctx.model.sets()) ctx.expanded.add(l.id);
     render();
   }
 
@@ -523,5 +528,5 @@ export function createTree(ctx) {
   }
 
   render();
-  return { el, render, startRename, focus: focusSelected, collapseAll, setFilter, filtering: () => !!filter, multi, clearMulti: () => { extra = new Set(); extraWith = null; render(); } };
+  return { el, render, startRename, focus: focusSelected, collapseAll, anyOpen, setFilter, filtering: () => !!filter, multi, clearMulti: () => { extra = new Set(); extraWith = null; render(); } };
 }

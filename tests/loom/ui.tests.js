@@ -203,11 +203,11 @@ export async function uiTests(log) {
     dbl(prop.id);
     await wait();
     const panel = /** @type {HTMLElement} */ (host.querySelector('.ppanel'));
-    log('Double-clicking an element opens its properties in a docked panel', !panel.hidden && panel.querySelector('.ppanel-name')?.textContent === 'Propulsion System');
+    log('Double-clicking an element opens its properties in a floating panel', !panel.hidden && panel.querySelector('.ppanel-name')?.textContent === 'Propulsion System');
     {
-      // docked beside the work area, never over it: no toolbar or tool tile can be covered
-      const pr = panel.getBoundingClientRect(), mr = /** @type {HTMLElement} */ (host.querySelector('.main')).getBoundingClientRect();
-      log('The properties panel sits beside the work area, not over it', getComputedStyle(panel).position !== 'fixed' && (pr.width === 0 || pr.left >= mr.right - 1), `${Math.round(pr.left)} vs ${Math.round(mr.right)}`);
+      // a popup, opening below the view's toolbar so it does not sit on its tools
+      const pr = panel.getBoundingClientRect(), bar = host.querySelector('.main .dtool, .main .tabbar')?.getBoundingClientRect();
+      log('The properties panel floats, and opens below the toolbar', getComputedStyle(panel).position === 'fixed' && (!bar || pr.top >= bar.bottom - 1), `${Math.round(pr.top)} vs ${Math.round(bar?.bottom || 0)}`);
     }
     log('The panel has the name, description, relationships and more', !!panel.querySelector('input.field') && /Relationships/.test(panel.textContent || ''));
     const nameField = /** @type {HTMLInputElement} */ (panel.querySelector('input.field'));

@@ -235,8 +235,8 @@ Chosen with the owner on 2026-11-22: the tools people reach for every day in a d
 Chosen with the owner on 2026-12-07. ✓ = done.
 
 **Look (shared with Atlas)**
-- ✓ `css/tokens.css` is Atlas's token sheet; Loom's older names are aliases. Atlas-style top bar (wordmark, Search, theme, Views menu), a readout strip for coverage and problems, neutral boxes with layer stripes, dot grid, line bridges where lines cross, a glow on the selection, Tidy animated, diagrams opening at a readable zoom.
-- ✓ **No panel ever covers a tool**: the model browser is a column or hidden, the properties panel is a docked column on the right (resizable from its edge), the readout strip is a row of its own, and menus are transient. Checked with both panels open at 1024 px and stacked below 900 px.
+- ✓ `css/tokens.css` is Atlas's token sheet; Loom's older names are aliases. Atlas-style top bar (wordmark, Search, theme, Views menu), the save state beside the project name and a problem count on the Problems button (no bottom bar), neutral boxes with layer stripes, dot grid, line bridges where lines cross, a glow on the selection, Tidy animated, diagrams opening at a readable zoom.
+- ✓ **No panel ever covers a tool**: the model browser is a column or hidden, the properties panel is a floating popup (draggable, resizable, remembered) that first opens below the view's toolbar, and menus are transient. Checked at 1024 px and wide.
 - ✓ Home as a poster with the requirement → function → logical → physical thread drawn as you scroll; projects as rows with a small V; samples on Home.
 - ✓ Systems V drawn as a V with progress along each leg, ISO/IEC/IEEE 15288 clause per stage, and readiness gates. RFLP trace at full contrast, glowing threads on hover, line widths by count, gaps in red.
 

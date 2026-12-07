@@ -1,8 +1,8 @@
-// The properties panel: everything about one element, editable in place, in a column docked
-// on the right of the workspace (double-click an element on a diagram or in the browser, or
-// press Mod+.). With no element it shows the project: its files, exchange, display and rules.
+// The properties panel: everything about one element, editable in place, in a floating window
+// over the workspace (double-click an element on a diagram or in the browser, or press
+// Mod+.). With no element it shows the project: its files, exchange, display and rules.
 // While open it follows the selection, so you can click through elements and edit each.
-// Drag its left edge to make it wider or narrower; it opens at the width you left it.
+// Drag it by its title bar and resize it from its corner; it opens where you left it.
 import { h, icon, formatKeys } from './dom.js';
 import { createInspector } from './inspector.js';
 import { kindName, ELEMENTS } from '../model/metamodel.js';
@@ -28,42 +28,57 @@ export function createPropsPanel(ctx) {
   });
   const title = h('div', { class: 'ppanel-title' });
   const closeBtn = h('button', { class: 'icon-btn sm', type: 'button', 'aria-label': 'Close properties', title: 'Close (Esc)', onclick: () => hide() }, icon('x'));
-  const head = h('div', { class: 'ppanel-head' }, title, closeBtn);
-  const el = h('section', { class: 'ppanel', role: 'complementary', 'aria-label': 'Properties', hidden: true }, head, inspector.el);
+  const head = h('div', { class: 'ppanel-head' }, h('span', { class: 'ppanel-grip', 'aria-hidden': 'true' }, icon('grip')), title, closeBtn);
+  const el = h('section', { class: 'ppanel', role: 'dialog', 'aria-label': 'Properties', hidden: true }, head, inspector.el);
 
   // ---------- place and size ----------
-  // The panel is a docked column on the right of the workspace, never a floating window: a
-  // floating panel always ends up over something (a view's toolbar, a canvas's tool tiles).
-  // Drag its left edge to resize it; double-click the edge for the default width.
-  const DEFAULT_W = 360, MIN_W = 280, MAX_W = 640;
-  const grip = h('div', { class: 'ppanel-resize', role: 'separator', 'aria-orientation': 'vertical', 'aria-label': 'Resize the properties panel', tabindex: '0', title: 'Drag to resize; double-click for the default width' });
-  el.prepend(grip);
-  const width = () => Math.min(MAX_W, Math.max(MIN_W, ctx.settings.get().props?.w || DEFAULT_W));
+  const MARGIN = 12;
+  /** The panel never goes above the top bar, so it cannot cover its tools. */
+  const minTop = () => Math.max(MARGIN, Math.round((document.querySelector('.topbar')?.getBoundingClientRect().bottom || 0) + 6));
   function place() {
-    const shell = el.parentElement;
-    if (!shell) return;
-    shell.style.setProperty('--props-w', `${width()}px`);
-    shell.classList.toggle('with-props', open);
+    const saved = ctx.settings.get().props;
+    const w = Math.min(saved?.w || 380, innerWidth - 2 * MARGIN);
+    const hgt = Math.min(saved?.h || Math.round(innerHeight * 0.72), innerHeight - minTop() - MARGIN);
+    const x = saved ? saved.x : innerWidth - w - 20;
+    // first time: just below the open view's toolbar, so it does not sit on its tools
+    const bar = document.querySelector('.main .dtool, .main .tabbar');
+    const y = saved ? saved.y : Math.round((bar ? bar.getBoundingClientRect().bottom : 84) + 12);
+    el.style.width = `${w}px`; el.style.height = `${hgt}px`;
+    moveTo(x, y);
   }
-  /** @param {number} w */
-  const save = (w) => { const next = Math.round(Math.min(MAX_W, Math.max(MIN_W, w))); if (ctx.settings.get().props?.w !== next) ctx.settings.update((s) => { s.props = { x: 0, y: 0, w: next, h: 0 }; }); };
-  grip.addEventListener('pointerdown', (ev) => {
-    if (ev.button !== 0) return;
+  /** @param {number} x @param {number} y */
+  function moveTo(x, y) {
+    const r = el.getBoundingClientRect();
+    const w = r.width || parseFloat(el.style.width) || 380, hh = r.height || parseFloat(el.style.height) || 400;
+    el.style.left = `${Math.round(Math.min(Math.max(MARGIN, x), innerWidth - Math.min(w, innerWidth - 2 * MARGIN) - MARGIN))}px`;
+    const top = minTop();
+    el.style.top = `${Math.round(Math.max(top, Math.min(y, innerHeight - Math.min(hh, innerHeight - top - MARGIN) - MARGIN)))}px`;
+  }
+  const remember = () => {
+    const r = el.getBoundingClientRect();
+    if (!open || !r.width) return;
+    const cur = ctx.settings.get().props;
+    const next = { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) };
+    if (!cur || cur.x !== next.x || cur.y !== next.y || cur.w !== next.w || cur.h !== next.h) ctx.settings.update((s) => { s.props = next; });
+  };
+  head.addEventListener('pointerdown', (ev) => {
+    if (ev.button !== 0 || /** @type {Element} */ (ev.target).closest('button')) return;
     ev.preventDefault();
-    const x0 = ev.clientX, w0 = width(), shell = el.parentElement;
-    grip.setPointerCapture(ev.pointerId);
-    document.body.classList.add('col-resizing');
-    let w = w0;
-    const move = (/** @type {PointerEvent} */ e) => { w = Math.min(MAX_W, Math.max(MIN_W, w0 - (e.clientX - x0))); shell?.style.setProperty('--props-w', `${w}px`); };
-    const up = () => { grip.removeEventListener('pointermove', move); grip.removeEventListener('pointerup', up); grip.removeEventListener('pointercancel', up); document.body.classList.remove('col-resizing'); save(w); };
-    grip.addEventListener('pointermove', move); grip.addEventListener('pointerup', up); grip.addEventListener('pointercancel', up);
+    const r = el.getBoundingClientRect(), dx = ev.clientX - r.left, dy = ev.clientY - r.top;
+    head.setPointerCapture(ev.pointerId);
+    el.classList.add('moving');
+    const move = (/** @type {PointerEvent} */ e) => moveTo(e.clientX - dx, e.clientY - dy);
+    const up = () => { head.removeEventListener('pointermove', move); head.removeEventListener('pointerup', up); head.removeEventListener('pointercancel', up); el.classList.remove('moving'); remember(); };
+    head.addEventListener('pointermove', move); head.addEventListener('pointerup', up); head.addEventListener('pointercancel', up);
   });
-  grip.addEventListener('dblclick', () => { save(DEFAULT_W); place(); });
-  grip.addEventListener('keydown', (ev) => {
-    if (ev.key !== 'ArrowLeft' && ev.key !== 'ArrowRight') return;
-    ev.preventDefault();
-    save(width() + (ev.key === 'ArrowLeft' ? 16 : -16)); place();
-  });
+  head.addEventListener('dblclick', (ev) => { if (!(/** @type {Element} */ (ev.target).closest('button'))) { ctx.settings.update((s) => { s.props = null; }); place(); } });
+  // resizing is the browser's own corner handle; remember the size when it settles
+  /** @type {ReturnType<typeof setTimeout> | undefined} */
+  let sizeTimer;
+  const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => { clearTimeout(sizeTimer); sizeTimer = setTimeout(remember, 300); }) : null;
+  ro?.observe(el);
+  const onWinResize = () => { if (open) { const r = el.getBoundingClientRect(); moveTo(r.left, r.top); } };
+  addEventListener('resize', onWinResize);
 
   el.addEventListener('keydown', (ev) => {
     if (ev.key === 'Escape' && !(ev.target instanceof HTMLInputElement || ev.target instanceof HTMLTextAreaElement || ev.target instanceof HTMLSelectElement)) { ev.stopPropagation(); hide(); }
@@ -100,7 +115,8 @@ export function createPropsPanel(ctx) {
   }
   function hide() {
     if (!open) return;
-    open = false; el.hidden = true; place();
+    remember();
+    open = false; el.hidden = true;
     ctx.onOpenChange?.();
     returnTo?.focus({ preventScroll: true });
     returnTo = null;
@@ -115,7 +131,7 @@ export function createPropsPanel(ctx) {
     /** Open on the selection, or close if already showing it. @param {string | null} id */
     toggle(id) { if (open && (shown === id || !id)) hide(); else show(id); },
     hint: () => `Properties (${formatKeys('Mod+.')})`,
-    dispose() {},
+    dispose() { ro?.disconnect(); removeEventListener('resize', onWinResize); clearTimeout(sizeTimer); },
     /** Is this element kind one the panel edits (everything but relationships)? @param {string} kind */
     edits: (kind) => kind in ELEMENTS,
   };
