@@ -52,6 +52,7 @@ export function toast(msg, err = false) {
 /** @type {Record<string, string>} */
 const ICONS = {
   search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+  menu: '<path d="M4 7 H20 M4 12 H20 M4 17 H20"/>',
   home: '<path d="M3 11 L12 4 L21 11"/><path d="M6 9.5 V20 H18 V9.5"/>',
   diagram: '<rect x="3" y="4" width="7" height="6" rx="1.5"/><rect x="14" y="14" width="7" height="6" rx="1.5"/><path d="M10 7 H17 V14"/>',
   trace: '<circle cx="5" cy="6" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="18" r="2"/><path d="M6.5 7.5 L10.5 10.5 M13.5 13.5 L17.5 16.5"/>',
@@ -114,6 +115,12 @@ const ICONS = {
   tag: '<path d="M3 12 V4 H11 L21 14 L14 21 Z"/><circle cx="7.5" cy="8.5" r="1.3"/>',
   sliders: '<path d="M4 7 H14 M18 7 H20 M4 17 H8 M12 17 H20"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>',
   wand: '<path d="M4 20 L15 9 M13 7 L17 11"/><path d="M18 3 V6 M16.5 4.5 H19.5 M20 12 V14 M19 13 H21 M10 3 V5 M9 4 H11"/>',
+  scale: '<path d="M12 4 V20 M7 20 H17 M5 8 H19"/><path d="M5 8 L2.5 14 a2.5 2 0 0 0 5 0 Z M19 8 L16.5 14 a2.5 2 0 0 0 5 0 Z"/>',
+  compare: '<path d="M4 20 V11 M10 20 V5 M16 20 V14 M22 20 H2"/><path d="M9 2.5 L10 1.5 L11 2.5" />',
+  impact: '<circle cx="12" cy="12" r="2.5"/><path d="M12 5 a7 7 0 0 1 7 7 M5 12 a7 7 0 0 1 7-7 M12 19 a7 7 0 0 1-7-7 M19 12 a7 7 0 0 1-7 7" stroke-dasharray="3 2.5"/>',
+  flag: '<path d="M5 21 V4 M5 4 H17 L14.5 8 L17 12 H5"/>',
+  comment: '<path d="M4 5 H20 V16 H10 L6 20 V16 H4 Z"/>',
+  present: '<path d="M3 4 H21 M4 4 V15 H20 V4 M12 15 V19 M8 21 L12 19 L16 21"/><path d="M10 8 L14 9.5 L10 11 Z"/>',
   command: '<path d="M9 6 a3 3 0 1 0-3 3 H18 a3 3 0 1 0-3-3 V18 a3 3 0 1 0 3-3 H6 a3 3 0 1 0 3 3 Z"/>',
 };
 /** @param {string} name @returns {SVGElement} */

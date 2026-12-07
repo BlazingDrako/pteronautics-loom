@@ -28,7 +28,7 @@ export function openRulesDialog(m, n) {
       function paint() {
         const eff = effective(c);
         const q = query.toLowerCase();
-        const shown = RULES.filter((r) => !q || `${r.title} ${r.help} ${r.category}`.toLowerCase().includes(q));
+        const shown = RULES.filter((r) => !q || `${r.title} ${r.help} ${r.category} ${r.ref || ''}`.toLowerCase().includes(q));
         const on = RULES.filter((r) => eff.get(r.id) !== 'off').length;
         const scroll = body.querySelector('.rules-scroll')?.scrollTop || 0;
         const search = h('input', { class: 'field', type: 'search', placeholder: 'Find a rule', value: query, 'aria-label': 'Find a rule' });
@@ -57,7 +57,7 @@ export function openRulesDialog(m, n) {
                     paint();
                   });
                   return h('div', { class: 'rule-row' + (cur === 'off' ? ' off' : '') },
-                    h('div', { class: 'rule-text' }, h('b', {}, r.title, changed ? h('span', { class: 'changed-dot', title: 'Changed from the rule set' }) : null), h('small', {}, r.help)),
+                    h('div', { class: 'rule-text' }, h('b', {}, r.title, changed ? h('span', { class: 'changed-dot', title: 'Changed from the rule set' }) : null), h('small', {}, r.help), r.ref ? h('small', { class: 'rule-ref mono' }, `INCOSE · ${r.ref}`) : null),
                     sel);
                 }));
             }),

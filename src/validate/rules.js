@@ -30,6 +30,7 @@ import { appliedList, stereoApplies, appliesText } from '../custom/stereo.js';
  * @typedef {{
  *   id: string, title: string, category: string, severity: Severity, help: string,
  *   sets: string[],                       // the rule sets it is on in ('strict' has every rule)
+ *   ref?: string,                         // where the rule comes from: INCOSE GtWR rule and characteristic
  *   kinds?: string[], check?: (m: Model, e: Element, cx: Context) => string | Out | (string | Out)[] | null | undefined | false,
  *   all?: (m: Model, cx: Context) => Found[],
  * }} Rule
@@ -44,7 +45,10 @@ export class Context {
     /** @type {Set<string> | null} */ this._dups = null;
     /** @type {Set<string> | null} */ this._shown = null;
     /** @type {Set<string> | null} */ this._used = null;
+    /** @type {Map<string, boolean>} */ this._need = new Map();
   }
+  /** Is a requirement a stakeholder need (validated) rather than a requirement (verified)? @param {Element} e */
+  need(e) { let v = this._need.get(e.id); if (v === undefined) this._need.set(e.id, v = levelOfReq(this.m, e) === 'Need'); return v; }
   /** Each requirement's traceability. */
   get status() { return this._status || (this._status = requirementStatus(this.m)); }
   /** Requirement IDs used more than once. */
@@ -79,9 +83,47 @@ const UNNAMED = new Set(['connector', 'flow', 'transition', 'binding', 'message'
 /** Default element names: "Block 3", "Requirement 12". */
 const DEFAULT_NAME = new RegExp(`^(${Object.keys(ELEMENTS).map((k) => S(k).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')}) \\d+$`);
 /** Words that make a requirement impossible to verify (after INCOSE's guide to writing requirements). */
-const VAGUE = ['user-friendly', 'user friendly', 'easy', 'easily', 'simple', 'fast', 'quick', 'quickly', 'adequate', 'appropriate', 'as appropriate', 'sufficient', 'sufficiently', 'robust', 'flexible', 'efficient', 'reasonable', 'normal', 'typical', 'approximately', 'about', 'nearly', 'minimize', 'maximize', 'optimize', 'as soon as possible', 'state of the art', 'state-of-the-art', 'best', 'good', 'reliable', 'seamless', 'intuitive', 'etc', 'and so on', 'if possible', 'where possible', 'as required', 'as necessary', 'some', 'several', 'many', 'few', 'large', 'small', 'high', 'low'];
+const VAGUE = ['user-friendly', 'user friendly', 'easy', 'easily', 'simple', 'fast', 'quick', 'quickly', 'adequate', 'appropriate', 'as appropriate', 'sufficient', 'sufficiently', 'robust', 'flexible', 'efficient', 'reasonable', 'normal', 'typical', 'approximately', 'about', 'nearly', 'minimize', 'maximize', 'optimize', 'as soon as possible', 'state of the art', 'state-of-the-art', 'best', 'good', 'reliable', 'seamless', 'intuitive', 'some', 'several', 'many', 'few', 'large', 'small', 'high', 'low', 'significant', 'acceptable', 'enough', 'similar', 'various', 'user-oriented', 'timely', 'promptly', 'immediately', 'instantaneous', 'versatile', 'modern', 'compatible'];
 const VAGUE_RE = new RegExp(`(^|[^\\p{L}-])(${VAGUE.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s+')).join('|')})(?=$|[^\\p{L}-])`, 'iu');
 const TBD_RE = /\b(TBD|TBC|TBR|TBA)\b|\?\?|xx+\b/i;
+/** A phrase as a whole-word pattern. @param {string[]} words */
+const phrases = (words) => new RegExp(`(^|[^\\p{L}-])(${words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s+')).join('|')})(?=$|[^\\p{L}-])`, 'iu');
+// After INCOSE's Guide to Writing Requirements (GtWR): one pattern per rule it gives
+const ESCAPE_RE = phrases(['if possible', 'where possible', 'as far as possible', 'so far as is possible', 'as much as possible', 'as much as practicable', 'if practical', 'if practicable', 'where practical', 'where practicable', 'if necessary', 'as necessary', 'as required', 'as appropriate', 'where appropriate', 'where applicable', 'if applicable', 'to the extent possible', 'to the extent practical', 'as needed']);
+const OPEN_RE = phrases(['etc', 'etc.', 'and so on', 'and so forth', 'including but not limited to', 'including, but not limited to', 'but not limited to', 'and the like', 'or the like', 'among others', 'such as', 'and more']);
+const INFINITIVE_RE = phrases(['be able to', 'be capable of', 'have the capability to', 'have the ability to', 'be designed to', 'provide the capability to', 'provide the ability to', 'be possible to']);
+const PURPOSE_RE = phrases(['in order to', 'so that', 'so as to', 'thus', 'therefore', 'for the purpose of', 'with the aim of']);
+const PRONOUN_RE = phrases(['it', 'its', 'they', 'them', 'their', 'this', 'these', 'those', 'he', 'she', 'him', 'her', 'which']);
+const ABSOLUTE_RE = phrases(['always', 'never', '100%', '100 %', 'every time', 'at all times', 'infinite', 'zero defects', 'under all conditions', 'in all cases', 'totally', 'completely', 'entirely']);
+const UNIVERSAL_RE = phrases(['all', 'any', 'both']);
+const TEMPORAL_RE = phrases(['eventually', 'as soon as', 'at the same time', 'simultaneously', 'at last', 'in due course', 'periodically', 'continuously', 'regularly', 'frequently', 'occasionally']);
+const PASSIVE_RE = /\b(shall|must|will)\s+(not\s+)?be\s+(\p{L}+(ed|en))\b(?!\s+(to|of|for|with)\b)/iu;
+const NOT_RE = /\b(not|no longer|neither|nor|cannot|can't|won't|shan't)\b/i;
+const OBLIQUE_RE = /(\p{L}{2,})\/(\p{L}{2,})/u;
+const UNIT_AFTER = /^\s*(%|°|['"]|[\p{L}µΩ]|\[)/u;
+const COMPARATOR_RE = phrases(['at least', 'at most', 'no more than', 'no less than', 'not more than', 'not less than', 'not exceed', 'not to exceed', 'minimum', 'maximum', 'or more', 'or less', 'or faster', 'or slower', 'or better', 'within', 'between', 'up to', 'less than', 'more than', 'greater than', 'fewer than', 'below', 'above', 'exceed', 'exceeds', 'every', 'per', 'once']);
+/** Numbers in a requirement's text with no unit after them (not IDs like REQ-001, nor counts written as words). @param {string} t */
+function bareNumbers(t) {
+  /** @type {string[]} */
+  const out = [];
+  const re = /(^|[\s(=<>±~])(-?\d+(?:[.,]\d+)?)(?![\w,-]|\.\d)/g;
+  let mm;
+  while ((mm = re.exec(t))) {
+    const rest = t.slice(mm.index + mm[0].length);
+    if (!UNIT_AFTER.test(rest)) out.push(mm[2]);
+  }
+  return out;
+}
+/** Does a requirement have a number in it? @param {string} t */
+const hasNumber = (t) => /\d/.test(t.replace(/\b[A-Z]{2,}[-_]?\d+\b/g, ''));
+/** A requirement's level, from its own setting or what it sits under (Need, System…). @param {Model} m @param {Element} e */
+function levelOfReq(m, e) {
+  if (e.props.level && e.props.level !== 'Auto') return e.props.level;
+  for (let o = e.owner ? m.get(e.owner) : undefined; o; o = o.owner ? m.get(o.owner) : undefined) if (o.kind === 'requirement' && o.props.level && o.props.level !== 'Auto') return o.props.level;
+  return /need|stakeholder|mission/i.test(m.path(e.id).map((x) => x.name).join(' ')) ? 'Need' : 'System';
+}
+/** A requirement's text, normalized for comparing. @param {Element} e */
+const normText = (e) => reqText(e).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 const MULT_RE = /^(\*|\d+|\d+\.\.(\d+|\*))$/;
 /** The layer a kind's elements normally live in, for messages. */
 const LAYER_NAME = Object.fromEntries(LAYERS.map((l) => [l.id, l.name]));
@@ -221,7 +263,7 @@ export const RULES = [
   },
   // ---------- requirements ----------
   {
-    id: 'req-id', title: 'Requirements have an ID', category: 'Requirements', severity: 'warning', sets: ['recommended', 'requirements'],
+    id: 'req-id', title: 'Requirements have an ID', category: 'Requirements', severity: 'warning', sets: ['recommended', 'requirements', 'incose'], ref: 'GtWR attribute: unique identifier · R30',
     help: 'An ID (REQ-001) is how people refer to a requirement in reviews, tests and contracts.',
     kinds: ['requirement'], check: (m, e) => live(e) && !String(e.props.reqId || '').trim() && {
       message: `${e.name} has no ID`,
@@ -229,7 +271,7 @@ export const RULES = [
     },
   },
   {
-    id: 'req-duplicate-id', title: 'Requirement IDs are unique', category: 'Requirements', severity: 'error', sets: ['recommended', 'requirements', 'draft'],
+    id: 'req-duplicate-id', title: 'Requirement IDs are unique', category: 'Requirements', severity: 'error', sets: ['recommended', 'requirements', 'incose', 'draft'], ref: 'GtWR R30 · C11 Consistent',
     help: 'Two requirements with the same ID make every reference to that ID ambiguous.',
     kinds: ['requirement'], check: (m, e, cx) => {
       const id = String(e.props.reqId || '').trim();
@@ -240,22 +282,22 @@ export const RULES = [
     },
   },
   {
-    id: 'req-text', title: 'Requirements have text', category: 'Requirements', severity: 'warning', sets: ['recommended', 'requirements'],
+    id: 'req-text', title: 'Requirements have text', category: 'Requirements', severity: 'warning', sets: ['recommended', 'requirements', 'incose'], ref: 'C4 Complete',
     help: 'The text is the requirement: what the system shall do or be. A name alone is not enough to verify against.',
     kinds: ['requirement'], check: (m, e) => live(e) && !reqText(e) && !m.children(e.id).some((c) => c.kind === 'requirement') && `${e.name} has no text`,
   },
   {
-    id: 'req-satisfied', title: 'Requirements are satisfied', category: 'Requirements', severity: 'warning', sets: ['recommended', 'requirements'],
+    id: 'req-satisfied', title: 'Requirements are satisfied', category: 'Requirements', severity: 'warning', sets: ['recommended', 'requirements', 'incose'], ref: 'C1 Necessary, C10 Complete set',
     help: 'Something in the design (a block or a part) satisfies each requirement, directly or through its sub-requirements.',
     kinds: ['requirement'], check: (m, e, cx) => live(e) && !cx.status.get(e.id)?.satisfied && `${e.name} is not satisfied by anything in the design`,
   },
   {
-    id: 'req-verified', title: 'Requirements are verified', category: 'Requirements', severity: 'warning', sets: ['recommended', 'requirements'],
+    id: 'req-verified', title: 'Requirements are verified', category: 'Requirements', severity: 'warning', sets: ['recommended', 'requirements', 'incose'], ref: 'C7 Verifiable',
     help: 'A test case or a live check verifies each requirement, directly or through its sub-requirements.',
     kinds: ['requirement'], check: (m, e, cx) => live(e) && !cx.status.get(e.id)?.verified && `${e.name} is not verified by any test case or check`,
   },
   {
-    id: 'req-failed', title: 'Verification has not failed', category: 'Requirements', severity: 'error', sets: ['recommended', 'requirements', 'draft'],
+    id: 'req-failed', title: 'Verification has not failed', category: 'Requirements', severity: 'error', sets: ['recommended', 'requirements', 'incose', 'draft'], ref: 'C8 Correct',
     help: 'A test case verifying the requirement failed, or its live check is not met by the design.',
     kinds: ['requirement'], check: (m, e, cx) => {
       const st = cx.status.get(e.id);
@@ -271,12 +313,12 @@ export const RULES = [
     kinds: ['requirement'], check: (m, e, cx) => { const c = cx.status.get(e.id)?.check; return c && c.verdict === 'error' && `${e.name}: the check cannot run (${c.message})`; },
   },
   {
-    id: 'req-method', title: 'Approved requirements say how they are verified', category: 'Requirements', severity: 'info', sets: ['recommended', 'requirements'],
+    id: 'req-method', title: 'Approved requirements say how they are verified', category: 'Requirements', severity: 'info', sets: ['recommended', 'requirements', 'incose'], ref: 'GtWR attribute: verification method · C7 Verifiable',
     help: 'Once a requirement is approved, its verification method (analysis, test, inspection or demonstration) should be agreed.',
     kinds: ['requirement'], check: (m, e) => e.props.status === 'Approved' && e.props.method === '—' && `${e.name} is approved but has no verification method`,
   },
   {
-    id: 'test-verifies', title: 'Test cases verify something', category: 'Requirements', severity: 'warning', sets: ['recommended', 'requirements'],
+    id: 'test-verifies', title: 'Test cases verify something', category: 'Requirements', severity: 'warning', sets: ['recommended', 'requirements', 'incose'], ref: 'C7 Verifiable',
     help: 'A test case that verifies no requirement does not count as evidence for anything.',
     kinds: ['testCase'], check: (m, e) => !m.relsFrom(e.id).some((r) => r.kind === 'verify') && `${e.name} does not verify any requirement`,
   },
@@ -287,29 +329,203 @@ export const RULES = [
   },
   // ---------- requirement wording ----------
   {
-    id: 'req-shall', title: 'Requirements use "shall"', category: 'Wording', severity: 'info', sets: ['recommended', 'requirements'],
-    help: 'By convention a requirement says the system "shall" do something; "will", "should" or "may" read as intentions or options.',
-    kinds: ['requirement'], check: (m, e) => { const t = reqText(e); return live(e) && t && !/\bshall\b/i.test(t) && `${e.name}: the text does not say "shall"`; },
+    id: 'req-shall', title: 'Requirements use "shall"', category: 'Wording', severity: 'info', sets: ['recommended', 'requirements', 'incose'], ref: 'GtWR R1, R3 · C9 Conforming',
+    help: 'A requirement follows the pattern "When <condition>, the <entity> shall <action> <object> <performance>". "Will", "should" or "may" read as intentions or options. (Stakeholder needs are written "The <stakeholders> need the <entity> to …" and are checked by a rule of their own.)',
+    kinds: ['requirement'], check: (m, e, cx) => { const t = reqText(e); return live(e) && t && !cx.need(e) && !/\bshall\b/i.test(t) && `${e.name}: the text does not say "shall"`; },
   },
   {
-    id: 'req-vague', title: 'Requirements avoid vague words', category: 'Wording', severity: 'warning', sets: ['recommended', 'requirements'],
+    id: 'req-vague', title: 'Requirements avoid vague words', category: 'Wording', severity: 'warning', sets: ['recommended', 'requirements', 'incose'], ref: 'GtWR R7 · C3 Unambiguous, C7 Verifiable',
     help: 'Words like fast, easy, adequate or user-friendly cannot be verified. Say how fast, with a number and a unit.',
     kinds: ['requirement'], check: (m, e) => { const hit = live(e) && reqText(e).match(VAGUE_RE); return hit && `${e.name}: "${hit[2]}" is vague; say exactly what is needed`; },
   },
   {
-    id: 'req-tbd', title: 'Requirements have no TBDs', category: 'Wording', severity: 'warning', sets: ['recommended', 'requirements'],
+    id: 'req-tbd', title: 'Requirements have no TBDs', category: 'Wording', severity: 'warning', sets: ['recommended', 'requirements', 'incose'], ref: 'C4 Complete, C6 Feasible',
     help: 'TBD, TBC and TBR mark something not decided yet. Track them down before the requirement is approved.',
     kinds: ['requirement'], check: (m, e) => { const hit = live(e) && reqText(e).match(TBD_RE); return hit && `${e.name}: "${hit[0]}" is still to be decided`; },
   },
   {
-    id: 'req-single', title: 'One requirement says one thing', category: 'Wording', severity: 'info', sets: ['recommended', 'requirements'],
+    id: 'req-single', title: 'One requirement says one thing', category: 'Wording', severity: 'info', sets: ['recommended', 'requirements', 'incose'], ref: 'GtWR R18, R19 · C5 Singular',
     help: 'Two "shall"s, or "and/or", in one requirement make it hard to verify and trace. Split it into requirements of their own.',
     kinds: ['requirement'], check: (m, e) => { const t = reqText(e); return live(e) && ((t.match(/\bshall\b/gi) || []).length > 1 || /\band\/or\b/i.test(t)) && `${e.name} says more than one thing; consider splitting it`; },
   },
   {
-    id: 'req-long', title: 'Requirements are short', category: 'Wording', severity: 'info', sets: ['requirements'],
+    id: 'req-long', title: 'Requirements are short', category: 'Wording', severity: 'info', sets: ['requirements', 'incose'], ref: 'GtWR R11, R18 · C5 Singular',
     help: 'A requirement of more than about 50 words is usually several requirements, or explanation that belongs in the rationale.',
     kinds: ['requirement'], check: (m, e) => { const n = reqText(e).split(/\s+/).filter(Boolean).length; return live(e) && n > 50 && `${e.name} is ${n} words long; move explanation to the rationale or split it`; },
+  },
+  {
+    id: 'req-escape', title: 'No escape clauses', category: 'Wording', severity: 'warning', sets: ['recommended', 'requirements', 'incose'], ref: 'GtWR R8 · C3 Unambiguous, C7 Verifiable',
+    help: 'Clauses such as "if possible", "as appropriate" or "where applicable" let the requirement be met by doing nothing. Say when it applies, or leave the clause out.',
+    kinds: ['requirement'], check: (m, e) => { const hit = live(e) && reqText(e).match(ESCAPE_RE); return hit && `${e.name}: "${hit[2]}" is an escape clause`; },
+  },
+  {
+    id: 'req-open', title: 'No open-ended clauses', category: 'Wording', severity: 'warning', sets: ['recommended', 'requirements', 'incose'], ref: 'GtWR R9 · C4 Complete, C7 Verifiable',
+    help: '"Etc.", "and so on" or "including but not limited to" leave the list open, so nobody can tell when it is met. List everything, or write a requirement for each.',
+    kinds: ['requirement'], check: (m, e) => { const hit = live(e) && reqText(e).match(OPEN_RE); return hit && `${e.name}: "${hit[2]}" leaves it open-ended`; },
+  },
+  {
+    id: 'req-infinitive', title: 'No superfluous infinitives', category: 'Wording', severity: 'info', sets: ['requirements', 'incose'], ref: 'GtWR R10 · C3 Unambiguous',
+    help: '"Shall be able to" or "shall be capable of" asks only for a capability, not that it is done. Write "shall <verb>".',
+    kinds: ['requirement'], check: (m, e, cx) => { const hit = live(e) && !cx.need(e) && reqText(e).match(INFINITIVE_RE); return hit && `${e.name}: "${hit[2]}" asks for a capability; say "shall" and the verb`; },
+  },
+  {
+    id: 'req-passive', title: 'Active voice', category: 'Wording', severity: 'info', sets: ['requirements', 'incose'], ref: 'GtWR R2 · C3 Unambiguous',
+    help: 'In "shall be measured", who measures? Make the entity responsible the subject: "The sensor shall measure…".',
+    kinds: ['requirement'], check: (m, e) => { const hit = live(e) && reqText(e).match(PASSIVE_RE); return hit && `${e.name}: "${hit[0]}" is passive; say what does it`; },
+  },
+  {
+    id: 'req-article', title: 'The entity is definite', category: 'Wording', severity: 'info', sets: ['requirements', 'incose'], ref: 'GtWR R5 · C3 Unambiguous',
+    help: 'Start with "The <entity>" rather than "A" or "An": the requirement is about one particular thing.',
+    kinds: ['requirement'], check: (m, e) => { const t = reqText(e); return live(e) && /^(an?)\s/i.test(t) && `${e.name}: start with "The …" rather than "${t.split(/\s/)[0]}"`; },
+  },
+  {
+    id: 'req-units', title: 'Numbers have units', category: 'Wording', severity: 'warning', sets: ['recommended', 'requirements', 'incose'], ref: 'GtWR R6, R36 · C3 Unambiguous',
+    help: 'A value without a unit (90 rather than 90 min) cannot be verified. Give every quantity its unit.',
+    kinds: ['requirement'], check: (m, e) => { if (!live(e)) return null; const n = bareNumbers(reqText(e)); return n.length > 0 && `${e.name}: ${n.map((x) => `"${x}"`).join(', ')} ${n.length > 1 ? 'have' : 'has'} no unit`; },
+  },
+  {
+    id: 'req-tolerance', title: 'Values have a range or tolerance', category: 'Wording', severity: 'info', sets: ['requirements', 'incose'], ref: 'GtWR R33 · C7 Verifiable',
+    help: 'A single value ("shall weigh 2.5 kg") can never be met exactly. Say "at least", "no more than", "between … and …" or give a tolerance (± 0.1 kg).',
+    kinds: ['requirement'], check: (m, e, cx) => { const t = reqText(e); return live(e) && !cx.need(e) && hasNumber(t) && !COMPARATOR_RE.test(t) && !/±|\+\/-|\btolerance\b|\brange\b|\bto\s+\d/i.test(t) && `${e.name}: its value has no range or tolerance`; },
+  },
+  {
+    id: 'req-oblique', title: 'No slashes between words', category: 'Wording', severity: 'info', sets: ['requirements', 'incose'], ref: 'GtWR R17 · C3 Unambiguous',
+    help: '"Monitor/record" can mean and, or, or both. Write the words out (units such as m/s are fine).',
+    kinds: ['requirement'], check: (m, e) => { const hit = live(e) && reqText(e).match(OBLIQUE_RE); return hit && !/^(and|or)$/i.test(hit[2]) && !/^(and|or)$/i.test(hit[1]) && `${e.name}: "${hit[0]}" is ambiguous; write the words out`; },
+  },
+  {
+    id: 'req-not', title: 'Positive statements', category: 'Wording', severity: 'info', sets: ['requirements', 'incose'], ref: 'GtWR R16 · C7 Verifiable',
+    help: 'What a system shall not do is hard to verify (everything else is allowed). Where you can, say what it shall do instead.',
+    kinds: ['requirement'], check: (m, e) => { const hit = live(e) && reqText(e).match(NOT_RE); return hit && `${e.name}: "${hit[0]}" makes it a negative requirement`; },
+  },
+  {
+    id: 'req-purpose', title: 'No purpose phrases', category: 'Wording', severity: 'info', sets: ['requirements', 'incose'], ref: 'GtWR R20 · C5 Singular',
+    help: '"In order to" or "so that" explains why, which belongs in the rationale, not the requirement.',
+    kinds: ['requirement'], check: (m, e, cx) => { const hit = live(e) && !cx.need(e) && reqText(e).match(PURPOSE_RE); return hit && `${e.name}: "${hit[2]}" explains why; move it to the rationale`; },
+  },
+  {
+    id: 'req-parens', title: 'No parentheses', category: 'Wording', severity: 'info', sets: ['incose'], ref: 'GtWR R21 · C3 Unambiguous',
+    help: 'Text in parentheses is either part of the requirement (say it plainly) or not (move it to the rationale).',
+    kinds: ['requirement'], check: (m, e) => live(e) && /\([^)]*[a-z]{3}[^)]*\)/i.test(reqText(e)) && `${e.name} has text in parentheses`,
+  },
+  {
+    id: 'req-pronoun', title: 'No pronouns', category: 'Wording', severity: 'info', sets: ['requirements', 'incose'], ref: 'GtWR R24 · C3 Unambiguous, C4 Complete',
+    help: 'A requirement stands on its own, so "it", "they" or "this" may point at the wrong thing when it is read alone. Name the entity again.',
+    kinds: ['requirement'], check: (m, e) => { const hit = live(e) && reqText(e).match(PRONOUN_RE); return hit && `${e.name}: "${hit[2]}" — name what it means`; },
+  },
+  {
+    id: 'req-absolute', title: 'No absolutes', category: 'Wording', severity: 'info', sets: ['requirements', 'incose'], ref: 'GtWR R26 · C6 Feasible',
+    help: '"Always", "never" or "100 %" cannot be achieved or proven. Give a probability, a rate or the conditions.',
+    kinds: ['requirement'], check: (m, e) => { const hit = live(e) && reqText(e).match(ABSOLUTE_RE); return hit && `${e.name}: "${hit[2]}" is an absolute that cannot be verified`; },
+  },
+  {
+    id: 'req-universal', title: '"Each" rather than "all"', category: 'Wording', severity: 'info', sets: ['incose'], ref: 'GtWR R32 · C3 Unambiguous',
+    help: '"All", "any" and "both" can mean all together or each one. "Each" says every one, on its own.',
+    kinds: ['requirement'], check: (m, e) => { const hit = live(e) && reqText(e).match(UNIVERSAL_RE); return hit && `${e.name}: "${hit[2]}" — do you mean "each"?`; },
+  },
+  {
+    id: 'req-temporal', title: 'No vague timing', category: 'Wording', severity: 'info', sets: ['requirements', 'incose'], ref: 'GtWR R35 · C7 Verifiable',
+    help: '"Eventually", "as soon as" or "continuously" do not say when. Give a time with a unit, or the event it follows.',
+    kinds: ['requirement'], check: (m, e) => { const hit = live(e) && reqText(e).match(TEMPORAL_RE); return hit && `${e.name}: "${hit[2]}" — say exactly when`; },
+  },
+  {
+    id: 'req-condition', title: 'Conditions come first', category: 'Wording', severity: 'info', sets: ['incose'], ref: 'GtWR R27, R1 · C3 Unambiguous',
+    help: 'Put the condition before the entity ("When weight is on the wheels, the landing gear shall …") so the reader knows when it applies before what applies.',
+    kinds: ['requirement'], check: (m, e) => { const t = reqText(e); return live(e) && /\bshall\b.*\b(if|when|whenever|while|unless|during)\b/i.test(t) && !/^(if|when|whenever|while|unless|during)\b/i.test(t) && `${e.name}: put its condition first`; },
+  },
+  {
+    id: 'need-form', title: 'Needs say who needs what', category: 'Wording', severity: 'info', sets: ['requirements', 'incose'], ref: 'INCOSE NRM · needs vs requirements',
+    help: 'A stakeholder need is written "The <stakeholders> need the <entity> to …". It is validated with the stakeholders, while requirements ("shall") are verified against the design.',
+    kinds: ['requirement'], check: (m, e, cx) => { const t = reqText(e); return live(e) && t && cx.need(e) && !/\bneeds?\b/i.test(t) && `${e.name} is a stakeholder need: say who needs what ("The operators need the UAS to …")`; },
+  },
+  // ---------- requirement attributes (INCOSE GtWR section 5, NRM) ----------
+  {
+    id: 'req-rationale', title: 'Requirements have a rationale', category: 'Attributes', severity: 'info', sets: ['requirements', 'incose'], ref: 'GtWR attribute A1 Rationale · C1 Necessary',
+    help: 'The rationale says why the requirement exists and where its numbers come from, so it can be judged and changed later.',
+    kinds: ['requirement'], check: (m, e) => live(e) && reqText(e) && !String(e.props.doc || '').trim() && `${e.name} has no rationale`,
+  },
+  {
+    id: 'req-criteria', title: 'Success criteria are stated', category: 'Attributes', severity: 'info', sets: ['incose'], ref: 'NRM attribute: verification success criteria · C7 Verifiable',
+    help: 'How will the test or analysis decide that the requirement is met? State it before verification starts.',
+    kinds: ['requirement'], check: (m, e, cx) => live(e) && !cx.need(e) && e.props.status === 'Approved' && !String(e.props.criteria || '').trim() && `${e.name} is approved but has no success criteria`,
+  },
+  {
+    id: 'req-owner', title: 'Requirements have an owner and a source', category: 'Attributes', severity: 'info', sets: ['incose'], ref: 'GtWR attributes: owner, source · C1 Necessary',
+    help: 'Who answers for the requirement, and where it came from (a stakeholder, a standard, a parent requirement).',
+    kinds: ['requirement'], check: (m, e) => {
+      if (!live(e) || !reqText(e)) return null;
+      const miss = [!String(e.props.responsible || '').trim() && 'owner', !String(e.props.source || '').trim() && !(e.owner && m.get(e.owner)?.kind === 'requirement') && !m.relsFrom(e.id).some((r) => r.kind === 'derive') && 'source'].filter(Boolean);
+      return miss.length > 0 && `${e.name} has no ${miss.join(' or ')}`;
+    },
+  },
+  {
+    id: 'req-type', title: 'Requirements are classified', category: 'Attributes', severity: 'info', sets: ['incose'], ref: 'GtWR R29 · Classification',
+    help: 'Classifying each requirement (functional, performance, interface, constraint…) groups related ones and shows what is missing.',
+    kinds: ['requirement'], check: (m, e, cx) => live(e) && reqText(e) && !cx.need(e) && (!e.props.type || e.props.type === '—') && `${e.name} has no type`,
+  },
+  // ---------- the set of requirements (INCOSE C10–C15) ----------
+  {
+    id: 'req-traced-up', title: 'Requirements trace to a need', category: 'Requirement set', severity: 'warning', sets: ['recommended', 'requirements', 'incose'], ref: 'C1 Necessary, C10 Complete · NRM bidirectional traceability',
+    help: 'Each system requirement comes from a stakeholder need or a parent requirement (it sits under it, or is derived from it). One that traces to nothing may not be needed.',
+    all: (m, cx) => {
+      const reqs = m.byKind('requirement').filter(live);
+      if (!reqs.some((r) => cx.need(r))) return []; // nothing to trace to yet
+      /** @type {Found[]} */
+      const out = [];
+      for (const r of reqs) {
+        if (cx.need(r) || !reqText(r)) continue;
+        const under = r.owner && m.get(r.owner)?.kind === 'requirement';
+        const derived = m.relsFrom(r.id).some((x) => x.kind === 'derive' || x.kind === 'refine' || x.kind === 'trace' || x.kind === 'copy');
+        if (!under && !derived) out.push({ id: r.id, message: `${r.name} does not trace to a stakeholder need or parent requirement` });
+      }
+      return out;
+    },
+  },
+  {
+    id: 'req-duplicate-text', title: 'Each requirement is stated once', category: 'Requirement set', severity: 'warning', sets: ['recommended', 'requirements', 'incose'], ref: 'GtWR R30 · C11 Consistent',
+    help: 'Two requirements with the same text get verified twice, and drift apart when one is changed.',
+    all: (m) => {
+      /** @type {Map<string, Element[]>} */
+      const by = new Map();
+      for (const r of m.byKind('requirement')) { if (!live(r)) continue; const t = normText(r); if (t.split(' ').length < 4) continue; (by.get(t) || by.set(t, []).get(t))?.push(r); }
+      /** @type {Found[]} */
+      const out = [];
+      for (const list of by.values()) {
+        if (list.length < 2) continue;
+        const ids = list.slice(0, 12).map((x) => x.id);
+        for (const r of list) {
+          const others = list.filter((x) => x !== r);
+          out.push({ id: r.id, message: `${r.name} says the same as ${others.slice(0, 3).map((x) => x.name).join(', ')}${others.length > 3 ? ` and ${others.length - 3} more` : ''}`, ids });
+        }
+      }
+      return out;
+    },
+  },
+  {
+    id: 'req-units-consistent', title: 'One unit per quantity', category: 'Requirement set', severity: 'info', sets: ['incose'], ref: 'GtWR R36 · C11 Consistent',
+    help: 'The same kind of quantity in different units across the set (h and min, kg and lb) invites conversion mistakes. Pick one.',
+    all: (m) => {
+      const FAM = /** @type {Record<string, string>} */ ({ s: 'time', min: 'time', h: 'time', ms: 'time', kg: 'mass', g: 'mass', lb: 'mass', lbs: 'mass', m: 'length', km: 'length', mm: 'length', cm: 'length', ft: 'length', nmi: 'length', mi: 'length', 'm/s': 'speed', 'km/h': 'speed', kt: 'speed', kts: 'speed', mph: 'speed', 'ft/s': 'speed', W: 'power', kW: 'power', hp: 'power', N: 'force', kN: 'force', lbf: 'force' });
+      /** @type {Map<string, Map<string, Element[]>>} */
+      const fam = new Map();
+      for (const r of m.byKind('requirement')) {
+        if (!live(r)) continue;
+        for (const mm of reqText(r).matchAll(/\d\s*([A-Za-z/]+)\b/g)) {
+          const f = FAM[mm[1]];
+          if (!f) continue;
+          const u = fam.get(f) || fam.set(f, new Map()).get(f);
+          (u?.get(mm[1]) || u?.set(mm[1], []).get(mm[1]))?.push(r);
+        }
+      }
+      /** @type {Found[]} */
+      const out = [];
+      for (const [f, units] of fam) {
+        if (units.size < 2) continue;
+        const names = [...units.keys()];
+        for (const [u, rs] of units) for (const r of new Set(rs)) out.push({ id: r.id, message: `${r.name} gives ${f} in ${u}, others in ${names.filter((x) => x !== u).join(', ')}` });
+      }
+      return out;
+    },
   },
   // ---------- functions and behavior ----------
   {
@@ -469,9 +685,10 @@ export const RULE_SETS = [
   { id: 'strict', name: 'Strict', note: 'Every rule, including naming conventions and descriptions.' },
   { id: 'requirements', name: 'Requirements quality', note: 'Only requirements: IDs, wording, traceability and verification.' },
   { id: 'draft', name: 'Early draft', note: 'Only what is broken (errors), not what is still missing.' },
+  { id: 'incose', name: 'INCOSE', note: 'Requirements written and managed after INCOSE: every rule of the Guide to Writing Requirements Loom can check, the attributes, and the set as a whole.' },
 ];
 /** Rule categories, in the order the rules dialog lists them. */
-export const CATEGORIES = ['Structure', 'Interfaces', 'Analysis', 'Requirements', 'Wording', 'Behavior', 'Naming', 'Diagrams', 'Profiles'];
+export const CATEGORIES = ['Structure', 'Interfaces', 'Analysis', 'Requirements', 'Wording', 'Attributes', 'Requirement set', 'Behavior', 'Naming', 'Diagrams', 'Profiles'];
 
 /** Is a rule on in a set (before overrides)? @param {Rule} r @param {string} set */
 export function inSet(r, set) {

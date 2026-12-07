@@ -1,0 +1,122 @@
+/* Pteronautics Loom — design tokens: the same "flight deck" language as Pteronautics Atlas (a copy of
+   Atlas's css/tokens.css; keep the two in step). Every colour, size, radius and timing lives here.
+   Themes follow the system; data-theme="light" | "dark" on <html> (or on any element, e.g. the offscreen
+   host that draws pictures) forces one. */
+
+/* ---------- theme-independent ---------- */
+:root {
+  --font: "Space Grotesk", Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+
+  /* type: six sizes, nothing else */
+  --fs-display: 52px;   /* a tool's name on Home, the one big result */
+  --fs-poster: clamp(56px, 8.4vw, 132px);   /* Home only: the discipline names over the flight */
+  --fs-micro: 11px;     /* Home only: the telemetry captions */
+  --fs-title: 28px;     /* view and section titles */
+  --fs-readout: 22px;   /* the number in a readout tile */
+  --fs-body: 16px;      /* reading text, concept cards */
+  --fs-control: 14px;   /* control labels, buttons, values */
+  --fs-label: 13px;     /* units, captions, secondary labels */
+
+  /* radii: three */
+  --r-sm: 8px;          /* controls, chips, small tiles */
+  --r-lg: 14px;         /* panels, cards, the readout strip */
+  --r-pill: 999px;      /* switches, status pills, tags */
+
+  /* spacing scale */
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 40px; --s7: 64px;
+
+  /* targets and motion */
+  --hit: 36px;          /* smallest clickable height in dense panels (44px on touch, see kit.css) */
+  --ease: cubic-bezier(.2, .8, .2, 1);
+  --t-fast: 150ms;
+  --t-med: 250ms;
+  --blur: blur(16px) saturate(140%);
+}
+
+/* ---------- light (default) ---------- */
+:root, [data-theme="light"] {
+  --bg: #f4f6f9;
+  --stage: #fbfcfd;                       /* behind diagrams */
+  --surface: #ffffff;                     /* solid panels */
+  --sunk: #eef1f5;                        /* inputs, wells */
+  --glass: rgba(255, 255, 255, 0.74);     /* panels floating over the stage */
+  --line: rgba(20, 40, 70, 0.12);
+  --line-strong: rgba(20, 40, 70, 0.24);
+  --text: #10141b;
+  --text-2: #465061;
+  --text-3: #6b7686;
+  --accent: #1677b3;                      /* state, selection, the active value */
+  --accent-soft: rgba(22, 119, 179, 0.11);
+  --on-accent: #ffffff;
+  --hl: #d9483b;                          /* the one thing that matters right now */
+  --hl-soft: rgba(217, 72, 59, 0.11);
+  --good: #1a7f37;
+  --warn: #b26a00;
+  --bad: #cf222e;
+  --glow: rgba(22, 119, 179, 0.10);
+  /* physics: the same meaning in every tool */
+  --upper: #1677b3; --lower: #d9483b; --wake: #6b7280;
+  --lam: #12a594; --turb: #8b5cf6; --sep: #c2255c;
+  --p-neg: #1677b3; --p-mid: #e9edf2; --p-pos: #d9483b;                  /* pressure: suction → compression */
+  --t-0: #1b1030; --t-1: #b8325a; --t-2: #ff9d3c; --t-3: #fff1c4;        /* temperature: cold → hot */
+  --v-0: #dfeaf3; --v-1: #4b9fd1; --v-2: #0b3a5c;                        /* speed, Mach: slow → fast */
+  --shadow: 0 1px 2px rgba(16, 24, 40, .05), 0 2px 6px rgba(16, 24, 40, .06);
+  --shadow-lg: 0 1px 2px rgba(16, 24, 40, .05), 0 10px 28px rgba(16, 24, 40, .10);
+  color-scheme: light;
+}
+
+/* ---------- dark: night ---------- */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #080b10; --stage: #05070b; --surface: #0e131a; --sunk: #0b0f15; --glass: rgba(14, 19, 27, 0.66);
+    --line: rgba(160, 190, 220, 0.14); --line-strong: rgba(160, 190, 220, 0.28);
+    --text: #e8edf4; --text-2: #aab4c3; --text-3: #7a8698;
+    --accent: #3aa0d8; --accent-soft: rgba(58, 160, 216, 0.16); --on-accent: #ffffff;
+    --hl: #ff8b72; --hl-soft: rgba(255, 139, 114, 0.14);
+    --good: #4cc38a; --warn: #e9b13c; --bad: #ff6b5e; --glow: rgba(58, 160, 216, 0.14);
+    --upper: #3aa0d8; --lower: #ff8b72; --wake: #8b93a1;
+    --lam: #2dd4bf; --turb: #a78bfa; --sep: #ff5c93;
+    --p-neg: #3aa0d8; --p-mid: #e8edf4; --p-pos: #ff8b72;
+    --t-0: #1b1030; --t-1: #b8325a; --t-2: #ffb35c; --t-3: #fff6d8;
+    --v-0: #0b1a2a; --v-1: #2f7fb3; --v-2: #9fd6f0;
+    --shadow: 0 1px 2px rgba(0, 0, 0, .35), 0 0 0 1px rgba(255, 255, 255, .015);
+    --shadow-lg: 0 1px 2px rgba(0, 0, 0, .4), 0 12px 32px rgba(0, 0, 0, .45);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"], [data-theme="dark"] {
+  --bg: #080b10; --stage: #05070b; --surface: #0e131a; --sunk: #0b0f15; --glass: rgba(14, 19, 27, 0.66);
+  --line: rgba(160, 190, 220, 0.14); --line-strong: rgba(160, 190, 220, 0.28);
+  --text: #e8edf4; --text-2: #aab4c3; --text-3: #7a8698;
+  --accent: #3aa0d8; --accent-soft: rgba(58, 160, 216, 0.16); --on-accent: #ffffff;
+  --hl: #ff8b72; --hl-soft: rgba(255, 139, 114, 0.14);
+  --good: #4cc38a; --warn: #e9b13c; --bad: #ff6b5e; --glow: rgba(58, 160, 216, 0.14);
+  --upper: #3aa0d8; --lower: #ff8b72; --wake: #8b93a1;
+  --lam: #2dd4bf; --turb: #a78bfa; --sep: #ff5c93;
+  --p-neg: #3aa0d8; --p-mid: #e8edf4; --p-pos: #ff8b72;
+  --t-0: #1b1030; --t-1: #b8325a; --t-2: #ffb35c; --t-3: #fff6d8;
+  --v-0: #0b1a2a; --v-1: #2f7fb3; --v-2: #9fd6f0;
+  --shadow: 0 1px 2px rgba(0, 0, 0, .35), 0 0 0 1px rgba(255, 255, 255, .015);
+  --shadow-lg: 0 1px 2px rgba(0, 0, 0, .4), 0 12px 32px rgba(0, 0, 0, .45);
+  color-scheme: dark;
+}
+
+/* ---------- Loom's older names, kept so every stylesheet and module keeps working ---------- */
+:root, [data-theme] {
+  --bg-elev: var(--surface);
+  --bg-sunk: var(--sunk);
+  --border: var(--line);
+  --border-strong: var(--line-strong);
+  --radius: var(--r-lg);
+  --radius-sm: var(--r-sm);
+}
+
+/* Loom's faintest text is a touch darker so 11–12px labels pass WCAG AA (4.5:1) */
+:root, [data-theme="light"] { --text-3: #5f6878; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --text-3: #8a94a3; } }
+:root[data-theme="dark"], [data-theme="dark"] { --text-3: #8a94a3; }
+:root { --sidebar: var(--surface); }
+
+/* RFLP layer colors (requirements, functional, logical, physical) */
+:root, [data-theme] { --layer-r: var(--hl); --layer-f: var(--lam); --layer-l: var(--turb); --layer-p: var(--accent); }

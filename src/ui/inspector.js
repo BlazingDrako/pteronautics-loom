@@ -299,6 +299,8 @@ export function createInspector(ctx) {
         return ds.length ? [h('div', { class: 'sec' }, `On diagrams · ${ds.length}`), h('div', { class: 'chips' }, ds.map((d) => h('button', { class: 'chip', type: 'button', title: `Open ${d.name}`, onclick: () => ctx.open(d.id) }, h('span', { class: 'chip-kind mono' }, ELEMENTS[d.kind].abbr), h('span', { class: 'chip-name' }, d.name))))] : null;
       })(),
       e.layer ? null : h('div', { class: 'insp-actions' },
+        h('button', { class: 'btn sm', type: 'button', title: 'What else to look at again if this changes', onclick: () => ctx.commands.run('element.impact') }, icon('impact'), 'Impact'),
+        e.kind !== 'comment' ? h('button', { class: 'btn sm', type: 'button', title: 'Pin a design review comment to this element', onclick: () => ctx.commands.run('review.comment') }, icon('comment'), 'Comment') : null,
         h('button', { class: 'btn sm', type: 'button', onclick: () => ctx.commands.run('element.rename') }, 'Rename'),
         h('button', { class: 'btn sm danger-outline', type: 'button', onclick: () => ctx.commands.run('element.delete') }, 'Delete')),
       h('div', { class: 'insp-id mono', title: 'Element id' }, e.id),

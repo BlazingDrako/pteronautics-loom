@@ -33,17 +33,63 @@ export function download(filename, text, type = 'application/json') {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-/** The woven-thread artwork behind the hero: four RFLP-colored threads crossing a warp. */
-function weave() {
-  const svg = s('svg', { class: 'weave', viewBox: '0 0 1200 360', preserveAspectRatio: 'xMidYMid slice', 'aria-hidden': 'true' });
-  for (let x = 30; x < 1200; x += 46) svg.append(s('line', { x1: x, y1: 0, x2: x, y2: 360, class: 'warp' }));
-  const colors = ['var(--layer-r)', 'var(--layer-f)', 'var(--layer-l)', 'var(--layer-p)'];
-  colors.forEach((c, i) => {
-    const y = 90 + i * 58;
-    let d = `M -20 ${y}`;
-    for (let x = -20, k = 0; x < 1240; x += 92, k++) d += ` Q ${x + 46} ${y + (k % 2 ? 22 : -22)} ${x + 92} ${y}`;
-    svg.append(s('path', { d, class: 'weft', style: `stroke:${c};animation-delay:${-i * 1.6}s` }));
+/** The four stations of the thread on Home, from a need to the part that meets it (the Kestrel sample's own thread). */
+const STATIONS = [
+  { layer: 'r', n: '01', role: 'Requirement', name: 'REQ-PWR-001 Endurance', text: 'The UAS shall fly for at least 90 minutes with the survey payload.' },
+  { layer: 'f', n: '02', role: 'Function', name: 'Store energy', text: 'Hold enough energy for the whole survey, and give it back as power.' },
+  { layer: 'l', n: '03', role: 'Logical', name: 'Battery Pack', text: 'capacity = 16 Ah · nominalVoltage = 44.4 V · flight critical' },
+  { layer: 'p', n: '04', role: 'Physical', name: 'LiPo 12S 16 Ah pack', text: 'The part that gets bought, traced all the way back to the need.' },
+];
+
+/**
+ * The thread: one line woven from a requirement down through a function and a logical block to
+ * the physical part, drawn as you scroll (1:1 with the scroll, no easing), over the four RFLP lanes.
+ */
+function thread() {
+  const W = 1200, H = 640;
+  const svg = s('svg', { class: 'thread-svg', viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: 'xMidYMid meet', 'aria-hidden': 'true' });
+  const lanes = ['var(--layer-r)', 'var(--layer-f)', 'var(--layer-l)', 'var(--layer-p)'];
+  const ys = [110, 250, 390, 530];
+  ys.forEach((y, i) => {
+    svg.append(s('line', { class: 'lane', x1: 0, x2: W, y1: y, y2: y, style: `stroke:${lanes[i]}` }));
   });
+  for (let x = 40; x < W; x += 40) svg.append(s('line', { class: 'warp', x1: x, x2: x, y1: 60, y2: 580 }));
+  // the thread: over and under the warp, stepping down a lane at each station
+  const xs = [150, 450, 750, 1050];
+  let d = `M 0 ${ys[0]}`;
+  for (let i = 0; i < 4; i++) {
+    const y = ys[i];
+    d += ` L ${xs[i] - 60} ${y} Q ${xs[i]} ${y} ${xs[i]} ${y}`;
+    if (i < 3) d += ` L ${xs[i] + 60} ${y} C ${xs[i] + 150} ${y} ${xs[i + 1] - 210} ${ys[i + 1]} ${xs[i + 1] - 60} ${ys[i + 1]}`;
+  }
+  d += ` L ${W} ${ys[3]}`;
+  const glow = s('path', { class: 'thread-glow', d });
+  const line = s('path', { class: 'thread-line', d });
+  svg.append(glow, line);
+  const knots = xs.map((x, i) => {
+    const g = s('g', { class: 'knot', transform: `translate(${x} ${ys[i]})`, style: `color:${lanes[i]}` },
+      s('circle', { r: 16, class: 'knot-halo' }), s('circle', { r: 6, class: 'knot-dot' }));
+    svg.append(g);
+    return g;
+  });
+  return { svg, line, glow, knots };
+}
+
+/**
+ * A project's place on the Systems V: the left arm fills as requirements are satisfied and functions
+ * allocated, the right arm as they are verified.
+ * @param {{ satisfied: number, verified: number, allocated: number, realized: number } | undefined} c
+ */
+function miniV(c) {
+  const svg = s('svg', { class: 'mini-v', viewBox: '0 0 120 56', 'aria-hidden': 'true' });
+  const left = 'M6 6 L60 50', right = 'M60 50 L114 6';
+  svg.append(s('path', { class: 'mv-base', d: `${left} ${right.replace('M60 50', '')}` }));
+  if (c) {
+    const down = Math.round((c.satisfied + c.allocated + c.realized) / 3), up = c.verified;
+    svg.append(s('path', { class: 'mv-left', d: left, pathLength: '100', style: `stroke-dasharray:${down} 100` }));
+    svg.append(s('path', { class: 'mv-right', d: 'M60 50 L114 6', pathLength: '100', style: `stroke-dasharray:${up} 100` }));
+  }
+  for (const [x, y] of [[6, 6], [33, 28], [60, 50], [87, 28], [114, 6]]) svg.append(s('circle', { class: 'mv-dot', cx: x, cy: y, r: 2.6 }));
   return svg;
 }
 
@@ -184,9 +230,9 @@ export async function mountHome(root, ctx) {
   /** @param {ProjectMeta} p */
   async function duplicateProject(p) { const m = await projects.duplicate(p.id); toast(`Created “${m.name}”`); await refresh(); }
 
-  /** @param {ProjectMeta} p */
-  function card(p) {
-    const total = Math.max(1, LAYERS.reduce((a, l) => a + (p.stats.layers[l.id] || 0), 0));
+  /** A project, as a row: its picture on the V, its name, where it stands, and its actions. @param {ProjectMeta} p @param {number} i */
+  function card(p, i) {
+    const c = p.stats.cov;
     const menu = h('div', { class: 'card-menu', role: 'menu', hidden: true },
       ...[['Open', () => ctx.open(p.id)], ['Rename…', () => renameProject(p)], ['Duplicate', () => duplicateProject(p)], ['Export .zip (SysML text)', () => exportZip(p)], ['Export .loom.json', () => exportProject(p)], ['Delete…', () => deleteProject(p)]]
         .map(([label, fn]) => h('button', { type: 'button', role: 'menuitem', class: label === 'Delete…' ? 'danger-text' : '', onclick: (/** @type {Event} */ e) => { e.stopPropagation(); menu.hidden = true; /** @type {() => void} */ (fn)(); } }, /** @type {string} */ (label))));
@@ -199,48 +245,94 @@ export async function mountHome(root, ctx) {
         if (!menu.hidden) /** @type {HTMLElement | null} */ (menu.querySelector('button'))?.focus();
       } }, icon('more'));
     menu.addEventListener('keydown', (e) => { if (e.key === 'Escape') { menu.hidden = true; more.focus(); } });
-    return h('article', { class: 'pcard' },
+    const ro = (/** @type {string} */ label, /** @type {number | undefined} */ v) => h('span', { class: 'prow-ro' }, h('span', { class: 'prow-ro-l' }, label), h('b', { class: 'mono' }, v === undefined ? '–' : `${v}%`));
+    return h('article', { class: 'pcard prow' },
       h('button', { class: 'pcard-open', type: 'button', onclick: () => ctx.open(p.id), 'aria-label': `Open ${p.name}` },
-        h('div', { class: 'pcard-stage' },
-          h('div', { class: 'pcard-bars' }, LAYERS.map((l) => h('div', { class: 'pcard-bar' },
-            h('span', { class: 'pcard-bar-label', title: p.stats.names?.[l.id] || l.name }, p.stats.names?.[l.id] || l.name),
-            h('span', { class: 'pcard-bar-track' }, h('i', { style: { width: `${Math.round(((p.stats.layers[l.id] || 0) / total) * 100)}%`, background: l.color } })),
-            h('span', { class: 'pcard-bar-n mono' }, String(p.stats.layers[l.id] || 0)))))),
-        h('div', { class: 'pcard-body' },
+        h('span', { class: 'prow-n mono' }, String(i + 1).padStart(2, '0')),
+        miniV(c),
+        h('span', { class: 'prow-main' },
           h('h3', { class: 'pcard-title', title: p.name }, p.name),
-          h('div', { class: 'pcard-meta' }, p.folder ? h('span', { class: 'pcard-folder', title: `Saved to the folder ${p.folder.name}` }, icon('folder'), p.folder.name) : null, h('span', {}, `${p.stats.elements} elements`), h('span', {}, `${p.stats.relationships} traces`), h('span', {}, `edited ${ago(p.modified)}`)))),
+          h('span', { class: 'pcard-meta' }, p.folder ? h('span', { class: 'pcard-folder', title: `Saved to the folder ${p.folder.name}` }, icon('folder'), p.folder.name) : null, h('span', {}, `${p.stats.elements} elements`), h('span', {}, `${p.stats.relationships} traces`), h('span', {}, `edited ${ago(p.modified)}`))),
+        h('span', { class: 'prow-ros' }, ro('Satisfied', c?.satisfied), ro('Verified', c?.verified), ro('Allocated', c?.allocated)),
+        h('span', { class: 'prow-layers', 'aria-label': 'Elements in each set' }, LAYERS.map((l) => h('span', { class: 'prow-layer', title: `${p.stats.names?.[l.id] || l.name}: ${p.stats.layers[l.id] || 0}` }, h('i', { style: { background: l.color } }), h('span', { class: 'mono' }, String(p.stats.layers[l.id] || 0)))))),
       more, menu);
   }
 
+  /** Make a sample project and open it. @param {string} id */
+  async function openSample(id) {
+    const x = sampleById(id);
+    if (!x) return;
+    const meta = await projects.create({ name: x.name, template: id, framework: 'rflp' });
+    ctx.open(meta.id);
+  }
+
+  /** @type {(() => void) | null} */
+  let stopScroll = null;
   function render() {
+    stopScroll?.();
+    const art = thread();
+    const stations = STATIONS.map((st) => h('div', { class: 'station', style: { '--lc': `var(--layer-${st.layer})` } },
+      h('div', { class: 'station-k' }, h('span', { class: 'mono' }, st.n), st.role),
+      h('div', { class: 'station-name' }, st.name),
+      h('p', { class: 'station-text' }, st.text)));
+    const flight = h('section', { class: 'flight', 'aria-label': 'A requirement traced to the part that meets it' },
+      h('div', { class: 'flight-sticky' },
+        art.svg,
+        h('div', { class: 'stations' }, stations),
+        h('div', { class: 'telemetry mono', 'aria-hidden': 'true' }, h('span', { class: 'tel-k' }, 'THREAD'), h('span', { class: 'tel-v' }, 'R → F → L → P'), h('span', { class: 'tel-k' }, 'TRACED'), h('span', { class: 'tel-v tel-pct' }, '0%'))));
+    const pctEl = /** @type {HTMLElement} */ (flight.querySelector('.tel-pct'));
+    const paint = () => {
+      const r = flight.getBoundingClientRect();
+      const span = Math.max(1, r.height - innerHeight);
+      const t = Math.min(1, Math.max(0, -r.top / span));
+      const L = art.line.getTotalLength();
+      art.line.style.strokeDasharray = `${L} ${L}`; art.glow.style.strokeDasharray = `${L} ${L}`;
+      art.line.style.strokeDashoffset = String(L * (1 - t)); art.glow.style.strokeDashoffset = String(L * (1 - t));
+      const lit = Math.min(4, Math.floor(t * 4 + 0.15));
+      art.knots.forEach((k, i) => k.classList.toggle('on', i < lit));
+      stations.forEach((el, i) => el.classList.toggle('on', i < lit));
+      pctEl.textContent = `${Math.round(t * 100)}%`;
+    };
+    const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const onScroll = () => paint();
     page.replaceChildren(
       h('header', { class: 'home-top' },
-        h('a', { class: 'brand', href: '#/' }, brandMark(), h('div', {}, h('div', { class: 'brand-name' }, 'Pteronautics'), h('div', { class: 'brand-sub brand-product' }, 'Loom'))),
-        h('div', { style: { flex: '1' } }),
-        h('button', { class: 'icon-btn', type: 'button', 'aria-label': resolvedTheme() === 'dark' ? 'Switch to the light theme' : 'Switch to the dark theme', onclick: () => ctx.toggleTheme() }, icon(resolvedTheme() === 'dark' ? 'sun' : 'moon'))),
+        h('a', { class: 'gb-brand', href: '#/', 'aria-label': 'Pteronautics Loom' }, brandMark(), h('span', { class: 'gb-name' }, 'Pteronautics'), h('span', { class: 'gb-sub' }, 'Loom')),
+        h('div', { class: 'grow' }),
+        h('div', { class: 'gb-cluster' },
+          h('button', { class: 'gb-btn gb-icon', type: 'button', 'aria-label': resolvedTheme() === 'dark' ? 'Light theme' : 'Dark theme', title: resolvedTheme() === 'dark' ? 'Light theme' : 'Dark theme', onclick: () => ctx.toggleTheme() }, icon(resolvedTheme() === 'dark' ? 'sun' : 'moon')),
+          h('button', { class: 'gb-btn gb-views', type: 'button', onclick: newProject }, icon('plus'), h('span', {}, 'New project')))),
       h('section', { class: 'hero' },
-        weave(),
         h('div', { class: 'hero-inner' },
-          h('div', { class: 'eyebrow' }, 'Model-based systems engineering'),
+          h('div', { class: 'eyebrow mono' }, 'Model-based systems engineering · SysML'),
           h('h1', { class: 'hero-title' }, 'Every requirement, ', h('em', {}, 'woven through'), ' to the part that meets it.'),
-          h('p', { class: 'hero-sub' }, 'Loom models your system in SysML across four layers (requirements, functions, logical and physical) and keeps every thread between them traced.'),
+          h('p', { class: 'hero-sub' }, 'Loom models your system in SysML across four layers (requirements, functions, logical and physical) and keeps every thread between them traced, checked and verified.'),
           h('div', { class: 'hero-actions' },
-            h('button', { class: 'btn primary lg', type: 'button', onclick: newProject }, icon('plus'), 'New project'),
-            canUseFolders() ? h('button', { class: 'btn lg', type: 'button', title: 'Open a folder of .sysml files saved by Loom (for example a git repository)', onclick: openFolder }, icon('folder'), 'Open folder') : null,
-            h('button', { class: 'btn lg', type: 'button', title: 'Import a Loom project (.loom.json, .zip), a Cameo or MagicDraw model (.mdzip, .xmi), or requirements (ReqIF, Excel, CSV)', onclick: () => fileInput.click() }, icon('upload'), 'Import'),
-            h('button', { class: 'btn lg', type: 'button', title: 'Open a project from a SysML v2 API server', onclick: openFromServer }, icon('plug'), 'SysML v2 server'),
-            canInstall() ? h('button', { class: 'btn lg', type: 'button', title: 'Install Loom as an app: its own window, in your dock or start menu, and it works offline', onclick: () => install() }, icon('download'), 'Install app') : null))),
+            h('button', { class: 'gb-btn gb-views lg', type: 'button', onclick: newProject }, icon('plus'), h('span', {}, 'New project')),
+            canUseFolders() ? h('button', { class: 'gb-btn lg', type: 'button', title: 'Open a folder of .sysml files saved by Loom (for example a git repository)', onclick: openFolder }, icon('folder'), h('span', {}, 'Open folder')) : null,
+            h('button', { class: 'gb-btn lg', type: 'button', title: 'Import a Loom project (.loom.json, .zip), a Cameo or MagicDraw model (.mdzip, .xmi), or requirements (ReqIF, Excel, CSV)', onclick: () => fileInput.click() }, icon('upload'), h('span', {}, 'Import')),
+            h('button', { class: 'gb-btn lg', type: 'button', title: 'Open a project from a SysML v2 API server', onclick: openFromServer }, icon('plug'), h('span', {}, 'SysML v2 server')),
+            canInstall() ? h('button', { class: 'gb-btn lg', type: 'button', title: 'Install Loom as an app: its own window, in your dock or start menu, and it works offline', onclick: () => install() }, icon('download'), h('span', {}, 'Install app')) : null),
+          h('div', { class: 'hero-scroll mono', 'aria-hidden': 'true' }, 'Scroll to follow a thread ↓'))),
+      flight,
       h('section', { class: 'projects' },
-        h('div', { class: 'projects-head' },
-          h('h2', {}, 'Your projects'),
+        h('div', { class: 'band-head' },
+          h('h2', { class: 'band-title' }, h('span', { class: 'gb-n' }, '01'), 'Your projects'),
           h('span', { class: 'muted' }, list.length ? `${list.length} on this device` : ''),
           projects.persistent ? null : h('span', { class: 'pill warn-pill' }, 'Storage is off in this window: projects last until you close it')),
         list.length
-          ? h('div', { class: 'pgrid' }, list.map(card))
+          ? h('div', { class: 'plist' }, list.map(card))
           : h('div', { class: 'pempty' },
             h('b', {}, 'No projects yet'),
-            h('p', {}, 'Start a blank project, open a sample to look around (a survey drone, a CubeSat’s power system or a landing gear), or bring in a project file or folder.'),
-            h('button', { class: 'btn', type: 'button', onclick: newProject }, icon('plus'), 'New project'))),
+            h('p', {}, 'Start a blank project, open one of the samples below, or bring in a project file or folder.'),
+            h('button', { class: 'gb-btn gb-views', type: 'button', onclick: newProject }, icon('plus'), h('span', {}, 'New project')))),
+      h('section', { class: 'projects samples' },
+        h('div', { class: 'band-head' }, h('h2', { class: 'band-title' }, h('span', { class: 'gb-n' }, '02'), 'Start from a sample'), h('span', { class: 'muted' }, 'Each opens as a new project of your own')),
+        h('div', { class: 'sgrid' }, SAMPLES.map((x, i) => h('button', { class: 'scard', type: 'button', onclick: () => openSample(x.id) },
+          h('span', { class: 'scard-n mono' }, `S${i + 1}`),
+          h('b', { class: 'scard-title' }, x.title),
+          h('span', { class: 'scard-text' }, x.blurb),
+          h('span', { class: 'scard-go' }, 'Open the sample', icon('chevRight')))))),
       h('footer', { class: 'home-foot' },
         h('span', {}, 'Part of the ',
           h('a', { href: 'https://blazingdrako.github.io/pteronautics/', target: '_blank', rel: 'noopener' }, 'Pteronautics'), ' family: ',
@@ -248,6 +340,11 @@ export async function mountHome(root, ctx) {
         h('span', { class: 'home-credit' }, 'Made by Andrew Aguiar'),
         h('span', { class: 'mono' }, `Loom ${VERSION} · GPLv3`)),
       fileInput);
+    if (reduce) { flight.classList.add('still'); }
+    addEventListener('scroll', onScroll, { passive: true });
+    addEventListener('resize', onScroll);
+    requestAnimationFrame(paint);
+    stopScroll = () => { removeEventListener('scroll', onScroll); removeEventListener('resize', onScroll); };
   }
 
   const closeMenus = (/** @type {Event} */ e) => { if (!(e.target instanceof Element && e.target.closest('.card-menu, .card-more'))) document.querySelectorAll('.card-menu').forEach((m) => { /** @type {HTMLElement} */ (m).hidden = true; }); };
@@ -257,6 +354,6 @@ export async function mountHome(root, ctx) {
   render();
   return {
     newProject, importFile: () => fileInput.click(), openFiles, openFolder, openFromServer,
-    dispose() { document.removeEventListener('click', closeMenus); removeEventListener('themechange', render); unsubInstall(); },
+    dispose() { stopScroll?.(); document.removeEventListener('click', closeMenus); removeEventListener('themechange', render); unsubInstall(); },
   };
 }

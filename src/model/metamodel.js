@@ -52,6 +52,8 @@ export const ELEMENTS = {
       color: { type: 'enum', label: 'Color in the model browser', options: ['—', 'blue', 'teal', 'green', 'amber', 'coral', 'pink', 'violet', 'slate'], default: '—' },
       validation: { type: 'text', label: 'Validation', default: '', hidden: true },
       framework: { type: 'text', label: 'Framework', default: '', hidden: true },
+      budgets: { type: 'text', label: 'Budgets', default: '', hidden: true },
+      trades: { type: 'text', label: 'Trade studies', default: '', hidden: true },
       doc: DOC,
     },
     help: 'Groups model elements. Every element lives in exactly one package or element. A requirement ID prefix here numbers the requirements created inside it. A package at the top of the model is a set of its own, beside the framework\'s (RFLP\'s requirements, functional, logical and physical).',
@@ -66,8 +68,14 @@ export const ELEMENTS = {
       priority: { type: 'enum', label: 'Priority', options: ['—', 'Must', 'Should', 'Could'], default: '—' },
       status: { type: 'enum', label: 'Status', options: ['Draft', 'In review', 'Approved', 'Retired'], default: 'Draft' },
       method: { type: 'enum', label: 'Verification method', options: ['—', 'Analysis', 'Test', 'Inspection', 'Demonstration'], default: '—' },
+      criteria: { type: 'longtext', label: 'Success criteria', default: '', placeholder: 'How verification decides it is met' },
       check: { type: 'text', label: 'Check (live)', default: '', placeholder: 'endurance >= 3 [h]' },
       doc: { ...DOC, label: 'Rationale', placeholder: 'Why is this needed?' },
+      type: { type: 'enum', label: 'Type', options: ['—', 'Functional', 'Performance', 'Interface', 'Environmental', 'Physical', 'Quality', 'Safety', 'Regulatory', 'Design constraint'], default: '—' },
+      criticality: { type: 'enum', label: 'Criticality', options: ['—', 'High', 'Medium', 'Low'], default: '—' },
+      risk: { type: 'enum', label: 'Risk', options: ['—', 'High', 'Medium', 'Low'], default: '—' },
+      responsible: { type: 'text', label: 'Owner', default: '', placeholder: 'Who answers for it' },
+      source: { type: 'text', label: 'Source', default: '', placeholder: 'Stakeholder, standard or document' },
     },
     help: 'Something the system must do or be. Can contain sub-requirements.',
   },
@@ -414,8 +422,12 @@ export const ELEMENTS = {
   comment: {
     names: { sysml: 'Comment', v2: 'comment', guided: 'Note' }, abbr: 'note',
     owners: ['package', 'requirement', 'testCase', 'action', 'partDef', 'interfaceDef', 'state', 'interaction', 'useCase', 'constraintDef'],
-    props: { doc: { ...DOC, label: 'Text', placeholder: 'Write a note' } },
-    help: 'A note attached to an element.',
+    props: {
+      doc: { ...DOC, label: 'Text', placeholder: 'Write a note' },
+      review: { type: 'enum', label: 'Review', options: ['Note', 'Open', 'Resolved'], default: 'Note' },
+      author: { type: 'text', label: 'Author', default: '', placeholder: 'Who raised it' },
+    },
+    help: 'A note attached to an element. Set Review to Open to make it a design review comment: it is pinned to the element on diagrams and listed in the design review until resolved.',
   },
 };
 

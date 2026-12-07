@@ -157,7 +157,9 @@ export function createTraceView(ctx) {
     const cards = laneCards(model);
     const sel = ctx.selected();
     const selEl = sel ? model.get(sel) : undefined;
-    const thread = selEl && !selEl.source ? threadOf(model, sel || '') : null;
+    // follow the selection's thread only when the selection is one of the cards (not, say, a diagram)
+    const onBoard = new Set([...LANES].flatMap((lane) => cards[lane.layer].map((c) => c.el.id)));
+    const thread = selEl && !selEl.source && onBoard.has(selEl.id) ? threadOf(model, sel || '') : null;
     const shown = new Set();
     lanesEl.replaceChildren(...LANES.map((lane) => {
       const info = { ...(/** @type {typeof LAYERS[number]} */ (LAYERS.find((l) => l.id === lane.layer))), name: roleName(model, lane.layer) };
@@ -180,15 +182,39 @@ export function createTraceView(ctx) {
     for (const c of /** @type {HTMLElement[]} */ ([...lanesEl.querySelectorAll('.tcard')])) rects.set(/** @type {string} */ (c.dataset.id), c.getBoundingClientRect());
     svg.setAttribute('width', String(board.scrollWidth)); svg.setAttribute('height', String(board.scrollHeight));
     const paths = [];
+    /** how many relationships join the same two cards: the line is as wide as the thread is thick */
+    /** @type {Map<string, number>} */
+    const weight = new Map();
+    for (const l of links) weight.set(`${l.a}|${l.b}`, (weight.get(`${l.a}|${l.b}`) || 0) + 1);
+    const drawn = new Set();
     for (const l of links) {
+      const wk = `${l.a}|${l.b}`;
+      if (drawn.has(wk)) continue;
+      drawn.add(wk);
       const a = rects.get(l.a), b = rects.get(l.b);
       if (!a || !b) continue;
       const x1 = a.right - bb.left, y1 = a.top + a.height / 2 - bb.top, x2 = b.left - bb.left, y2 = b.top + b.height / 2 - bb.top;
       const dx = Math.max(30, (x2 - x1) / 2);
       const hot = thread ? thread.has(l.a) && thread.has(l.b) : false;
-      paths.push(`<path class="tl ${l.kind}${hot ? ' hot' : thread ? ' dim' : ''}" d="M${x1} ${y1} C${x1 + dx} ${y1} ${x2 - dx} ${y2} ${x2} ${y2}"><title>${RELATIONSHIPS[l.kind].names[n]}</title></path>`);
+      const w = Math.min(7, 1.4 + 1.6 * ((weight.get(wk) || 1) - 1));
+      paths.push(`<path class="tl ${l.kind}${hot ? ' hot' : thread ? ' dim' : ''}" data-a="${l.a}" data-b="${l.b}" style="stroke-width:${w}" d="M${x1} ${y1} C${x1 + dx} ${y1} ${x2 - dx} ${y2} ${x2} ${y2}"><title>${RELATIONSHIPS[l.kind].names[n]}${(weight.get(wk) || 1) > 1 ? ` (${weight.get(wk)} relationships)` : ''}</title></path>`);
     }
     svg.innerHTML = paths.join('');
+    hoverThread(hovered);
+  }
+
+  /** Hovering a card lights its whole thread, from the need to the part, without selecting it. @type {string | null} */
+  let hovered = null;
+  /** @param {string | null} id */
+  function hoverThread(id) {
+    hovered = id;
+    const sel = ctx.selected();
+    const base = sel && lanesEl.querySelector(`.tcard[data-id="${CSS.escape(sel)}"]`) ? sel : null;
+    const at = id || base;
+    const t = at ? threadOf(model, at) : null;
+    board.classList.toggle('threading', !!t);
+    for (const c of /** @type {HTMLElement[]} */ ([...lanesEl.querySelectorAll('.tcard')])) { const on = !!t && t.has(c.dataset.id || ''); c.classList.toggle('hot', on); c.classList.toggle('dim', !!t && !on); }
+    for (const p of svg.querySelectorAll('path.tl')) { const on = !!t && t.has(p.getAttribute('data-a') || '') && t.has(p.getAttribute('data-b') || ''); p.classList.toggle('hot', on); p.classList.toggle('dim', !!t && !on); }
   }
 
   /**
@@ -212,7 +238,8 @@ export function createTraceView(ctx) {
       if (targets > 1) chips.push(h('span', { class: 'muted small mono' }, `×${targets}`));
     }
     return h('button', {
-      class: 'tcard' + (sel ? ' sel' : '') + (thread ? (thread.has(e.id) ? ' hot' : ' dim') : '') + (e.props.status === 'Retired' ? ' retired' : ''),
+      class: 'tcard' + (sel ? ' sel' : '') + (thread ? (thread.has(e.id) ? ' hot' : ' dim') : '') + (e.props.status === 'Retired' ? ' retired' : '') + (isGap(cov, e) ? ' gap' : ''),
+      onmouseenter: () => hoverThread(e.id), onmouseleave: () => hoverThread(null), onfocus: () => hoverThread(e.id), onblur: () => hoverThread(null),
       type: 'button', 'data-id': e.id, title: e.kind === 'requirement' && e.props.text ? `${e.name}: ${e.props.text}` : e.name,
       style: { marginLeft: `${Math.min(depth, 5) * 12}px` },
       onclick: () => ctx.select(sel ? null : e.id),

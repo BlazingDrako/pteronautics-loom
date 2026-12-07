@@ -62,7 +62,7 @@ export function customTests(log) {
   // ---------- rule sets and settings ----------
   const strict = RULES.filter((r) => inSet(r, 'strict')).length, draft = RULES.filter((r) => inSet(r, 'draft'));
   log('Strict turns every rule on; Early draft only errors', strict === RULES.length && draft.every((r) => r.severity === 'error') && draft.length > 3);
-  log('Requirements quality only has requirement rules', RULES.filter((r) => inSet(r, 'requirements')).every((r) => ['Requirements', 'Wording'].includes(r.category)));
+  log('Requirements quality only has requirement rules', RULES.filter((r) => inSet(r, 'requirements')).every((r) => ['Requirements', 'Wording', 'Attributes', 'Requirement set'].includes(r.category)));
   log('Naming conventions are off in Recommended, on in Strict', !RULES.find((r) => r.id === 'name-case')?.sets.includes('recommended') && effective({ ...parseConfig(''), set: 'strict' }).get('name-case') === 'info');
   updateConfig(m, 'Early draft', (c) => { c.set = 'draft'; });
   const dr = validate(m);

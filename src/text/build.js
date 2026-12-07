@@ -121,6 +121,13 @@ export function buildSnapshot(base, inputs, o = {}) {
       else { if (typeof m.value === 'boolean') throw new BuildError(`${m.key} must be text in quotes`, m.line, m.col); props[key] = String(m.value); }
     }
     if (n.doc !== undefined) props[kind === 'requirement' ? 'text' : 'doc'] = n.doc;
+    if (kind === 'comment') {
+      // "[Review: Open; author: A] text": a design review comment (see printer.js)
+      const tag = String(props.doc || '').match(/^\[Review: (Open|Resolved)(?:; author: ([^\]]*))?\]\s?/);
+      props.review = tag ? tag[1] : 'Note';
+      props.author = tag ? (tag[2] || '').trim() : '';
+      if (tag) props.doc = String(props.doc).slice(tag[0].length);
+    }
     if (kind === 'requirement') props.reqId = n.short || '';
     if (kind === 'part') props.multiplicity = n.mult ?? '1';
     if (kind === 'port') { props.direction = n.direction || 'inout'; if (n.type) props.conjugated = n.type.conj; }

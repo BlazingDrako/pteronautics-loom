@@ -37,6 +37,8 @@ import { worst } from '../validate/engine.js';
  *   problemsFor?: (id: string) => import('../validate/engine.js').Problem[],
  *   showLines?: () => boolean,
  *   setColor?: (id: string, color: string) => void,
+ *   impact?: (id: string) => void,
+ *   comment?: (id: string) => void,
  * }} TreeCtx
  */
 
@@ -179,6 +181,8 @@ export function createTree(ctx) {
       ctx.openProps ? { label: 'Properties', hint: 'Double-click', run: () => ctx.openProps?.(e.id) } : null,
       { label: 'Rename', hint: 'F2', run: () => startRename(e.id) },
       canAdd ? { label: 'Add inside…', run: () => addMenu(row, e, at) } : null,
+      ctx.impact && !diagram && !e.layer && e.owner ? { label: 'Impact of a change…', run: () => ctx.impact?.(e.id) } : null,
+      ctx.comment && !diagram && !e.layer && e.owner && e.kind !== 'comment' ? { label: 'Add a review comment…', run: () => ctx.comment?.(e.id) } : null,
       ctx.library && e.owner !== ctx.model.root().id ? { label: `About ${kindName(e.kind, ctx.notation()).toLowerCase()}s`, hint: '?', run: () => ctx.library?.(e.id) } : null,
       ...(ctx.model.children(e.id).length ? [/** @type {const} */ ('sep'), { label: 'Expand all inside', run: () => { expandAll(e.id, true); render(); } }, { label: 'Collapse all inside', run: () => { expandAll(e.id, false); render(); } }] : []),
       // a set of your own: its color in the browser

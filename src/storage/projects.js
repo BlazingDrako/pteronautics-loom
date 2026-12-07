@@ -1,6 +1,7 @@
 // Projects on this device: a list of project records plus each project's model snapshot.
 // Stored in IndexedDB; falls back to memory when IndexedDB is unavailable (private windows,
 // blocked site data), so Loom always works, it just can't keep projects between visits.
+import { coverage, pct } from '../model/trace.js';
 import { newId } from '../model/ids.js';
 import { createModel } from '../model/model.js';
 import { snapshot, restore, toFile, fromFile, fileNameFor } from '../model/serialize.js';
@@ -14,9 +15,10 @@ import { zip, unzip, isZip, textFiles } from './zip.js';
  * @typedef {{
  *   id: string, name: string, description: string,
  *   created: string, modified: string, opened: string,
- *   stats: { elements: number, relationships: number, layers: Record<string, number>, names?: Record<string, string> },
+ *   stats: { elements: number, relationships: number, layers: Record<string, number>, names?: Record<string, string>, cov?: { satisfied: number, verified: number, allocated: number, realized: number, requirements: number } },
  *   folder?: { name: string, sig: string, synced: string },  // linked to a folder on disk
  * }} ProjectMeta
+ * @typedef {{ id: string, name: string, note: string, created: string, elements: number }} Baseline  a saved snapshot to compare against
  * @typedef {'meta' | 'model' | 'handles'} StoreName
  * @typedef {{
  *   get(store: StoreName, key: string): Promise<any>,
@@ -91,7 +93,14 @@ export function statsOf(m) {
   }
   // the core sets' names in this project's framework, for the card
   const names = Object.fromEntries(m.layers().map((l) => [/** @type {string} */ (l.layer), l.name]));
-  return { elements, relationships, layers, names };
+  // how far along the V it is, for Home's picture (percentages)
+  /** @type {{ satisfied: number, verified: number, allocated: number, realized: number, requirements: number } | undefined} */
+  let cov;
+  try {
+    const c = coverage(m);
+    cov = { satisfied: pct(c.satisfied), verified: pct(c.verified), allocated: pct(c.functions), realized: pct(c.logical), requirements: c.requirements.length };
+  } catch { cov = undefined; }
+  return { elements, relationships, layers, names, cov };
 }
 
 /** @param {Backend} backend */
@@ -109,6 +118,11 @@ export function createProjectStore(backend) {
     await backend.put('meta', meta.id, meta);
     return meta;
   }
+
+  /** Baselines are kept beside the model, under "<project>::baseline::<id>". */
+  const BASE = '::baseline::';
+  /** @param {string} id @returns {Promise<Baseline[]>} */
+  async function baselines(id) { const v = await backend.get('model', `${id}${BASE}list`); return Array.isArray(v) ? v : []; }
 
   /** @param {string} id @returns {Promise<ProjectMeta>} */
   async function meta(id) {
@@ -177,8 +191,27 @@ export function createProjectStore(backend) {
       const model = restore(await backend.get('model', id));
       return add(await freeName(`${rec.name} copy`), rec.description, model);
     },
+    /** A project's baselines, oldest first. @param {string} id @returns {Promise<Baseline[]>} */
+    baselines: (id) => baselines(id),
+    /** Save the model as it is now, under a name. @param {string} id @param {string} name @param {string} note @param {import('../model/model.js').Model} m */
+    async addBaseline(id, name, note, m) {
+      /** @type {Baseline} */
+      const b = { id: newId(), name, note, created: now(), elements: m.elementCount() };
+      await backend.put('model', `${id}${BASE}${b.id}`, snapshot(m));
+      await backend.put('model', `${id}${BASE}list`, [...await baselines(id), b]);
+      return b;
+    },
+    /** A baseline's snapshot. @param {string} id @param {string} bid */
+    baseline: (id, bid) => backend.get('model', `${id}${BASE}${bid}`),
+    /** @param {string} id @param {string} bid */
+    async removeBaseline(id, bid) {
+      await backend.del('model', `${id}${BASE}${bid}`);
+      await backend.put('model', `${id}${BASE}list`, (await baselines(id)).filter((b) => b.id !== bid));
+    },
     /** @param {string} id */
     async remove(id) {
+      for (const b of await baselines(id)) await backend.del('model', `${id}${BASE}${b.id}`);
+      await backend.del('model', `${id}${BASE}list`);
       await backend.del('model', id);
       await backend.del('handles', id);
       await backend.del('meta', id);

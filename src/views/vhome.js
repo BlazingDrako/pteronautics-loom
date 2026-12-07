@@ -78,6 +78,61 @@ export function vStages(m, cov = coverage(m)) {
   ];
 }
 
+/**
+ * Each stage's technical process in ISO/IEC/IEEE 15288 (the processes the INCOSE Systems Engineering
+ * Handbook follows), and what it should have done before the work moves on: worked out from the model.
+ */
+export const PROCESS = /** @type {Record<string, { clause: string, name: string }>} */ ({
+  needs: { clause: '6.4.2', name: 'Stakeholder needs and requirements definition' },
+  system: { clause: '6.4.3', name: 'System requirements definition' },
+  arch: { clause: '6.4.4', name: 'System architecture definition' },
+  design: { clause: '6.4.5', name: 'Design definition' },
+  build: { clause: '6.4.7', name: 'Implementation' },
+  compver: { clause: '6.4.9', name: 'Verification (components)' },
+  integration: { clause: '6.4.8', name: 'Integration' },
+  sysver: { clause: '6.4.9', name: 'Verification (system)' },
+  validation: { clause: '6.4.11', name: 'Validation' },
+});
+
+/**
+ * What a stage should have done before moving on, each a check on the model.
+ * @param {Model} m @param {Stage} st @returns {{ label: string, done: number, total: number }[]}
+ */
+export function gates(m, st) {
+  const els = st.items.map((x) => x.el);
+  const reqs = els.filter((e) => e.kind === 'requirement');
+  const count = (/** @type {Element[]} */ list, /** @type {(e: Element) => boolean} */ ok) => ({ done: list.filter(ok).length, total: list.length });
+  const has = (/** @type {Element} */ e, /** @type {string} */ k) => !!String(e.props[k] ?? '').trim() && e.props[k] !== '—';
+  /** @type {{ label: string, done: number, total: number }[]} */
+  const out = [];
+  if (st.id === 'needs') {
+    out.push({ label: 'Each need is written down', ...count(reqs, (e) => has(e, 'text')) });
+    out.push({ label: 'Each need has a rationale', ...count(reqs, (e) => has(e, 'doc')) });
+    out.push({ label: 'Each need is broken down into requirements', done: st.done, total: st.total });
+    out.push({ label: 'Needs agreed with the stakeholders (approved)', ...count(reqs, (e) => e.props.status === 'Approved') });
+  } else if (st.id === 'system') {
+    out.push({ label: 'Each requirement has an ID', ...count(reqs, (e) => has(e, 'reqId')) });
+    out.push({ label: 'Each traces to a need or parent', ...count(reqs, (e) => (e.owner && m.get(e.owner)?.kind === 'requirement') || m.relsFrom(e.id).some((r) => r.kind === 'derive' || r.kind === 'refine' || r.kind === 'trace' || r.kind === 'copy')) });
+    out.push({ label: 'Each has a verification method', ...count(reqs, (e) => has(e, 'method')) });
+    out.push({ label: 'Each has a rationale', ...count(reqs, (e) => has(e, 'doc')) });
+    out.push({ label: 'Each is satisfied by the design', done: st.done, total: st.total });
+    out.push({ label: 'Baselined (approved)', ...count(reqs, (e) => e.props.status === 'Approved') });
+  } else if (st.id === 'arch') {
+    out.push({ label: 'Each function is allocated', done: st.done, total: st.total });
+    const ports = m.byKind('port').filter((p) => m.layerOf(p.id) === 'l' || m.layerOf(p.id) === 'p');
+    out.push({ label: 'Each interface (port) is typed', ...count(ports, (p) => !!p.props.type) });
+  } else if (st.id === 'design') {
+    out.push({ label: 'Each logical block is realized physically', done: st.done, total: st.total });
+  } else if (st.id === 'build') {
+    out.push({ label: 'Each physical part traces to the design', done: st.done, total: st.total });
+  } else {
+    out.push({ label: st.id === 'validation' ? 'Each need has a validation planned' : 'Each requirement has verification planned', done: st.done, total: st.total });
+    out.push({ label: st.id === 'validation' ? 'Each need validated (passed)' : 'Each requirement verified (passed)', done: st.passed || 0, total: st.total });
+    if (st.id !== 'validation') out.push({ label: 'Each requirement has success criteria', ...count(reqs, (e) => has(e, 'criteria') || !!e.props.check) });
+  }
+  return out;
+}
+
 /** Opened stage per project, kept while the app is open. @type {Map<string, string>} */
 const openStage = new Map();
 
@@ -96,6 +151,8 @@ const openStage = new Map();
 export function createVHomeView(ctx) {
   const { model } = ctx;
   let raf = 0;
+  /** @type {Stage[]} */
+  let lastStages = [];
   const vbox = h('div', { class: 'vbox' });
   const detail = h('section', { class: 'vdetail', 'aria-live': 'polite' });
   const head = h('div', { class: 'vhead' });
@@ -107,6 +164,7 @@ export function createVHomeView(ctx) {
   function render() {
     const cov = coverage(model);
     const stages = vStages(model, cov);
+    lastStages = stages;
     const rootId = model.root().id;
     if (!openStage.has(rootId)) openStage.set(rootId, (stages.find((x) => x.total && x.done < x.total) || stages[0]).id);
     const current = openStage.get(rootId);
@@ -137,10 +195,18 @@ export function createVHomeView(ctx) {
     const vpath = order.map((id, i) => { const c = /** @type {{ x: number, y: number }} */ (centers.get(id)); return `${i ? 'L' : 'M'}${c.x} ${c.y}`; }).join(' ');
     const pairs = stages.filter((st) => st.side === 'left' && st.pair).map((st) => {
       const a = pos(st), b = pos(/** @type {Stage} */ (stages.find((x) => x.id === st.pair)));
-      return `<path class="vpair" d="M${a.x + CW + 6} ${a.y + CH / 2} L${b.x - 6} ${b.y + CH / 2}"/>`;
+      return `<path class="vpair" data-a="${st.id}" data-b="${st.pair}" d="M${a.x + CW + 6} ${a.y + CH / 2} L${b.x - 6} ${b.y + CH / 2}"/>`;
+    }).join('');
+    // the V as a thin line, each leg lit as far as the stage it leaves is done
+    const byId = new Map(stages.map((x) => [x.id, x]));
+    const legs = order.slice(0, -1).map((id, i) => {
+      const a = /** @type {{ x: number, y: number }} */ (centers.get(id)), b = /** @type {{ x: number, y: number }} */ (centers.get(order[i + 1]));
+      const from = /** @type {Stage} */ (byId.get(id));
+      const color = LAYERS.find((l) => l.id === from.layer)?.color || 'var(--accent)';
+      return `<path class="vleg" data-a="${id}" data-b="${order[i + 1]}" d="M${a.x} ${a.y} L${b.x} ${b.y}" pathLength="100" style="stroke:${color};stroke-dasharray:${pct(from)} 100"/>`;
     }).join('');
     const svg = s('svg', { class: 'vlines', width: W, height: H, viewBox: `0 0 ${W} ${H}`, 'aria-hidden': 'true' });
-    svg.innerHTML = `<path class="varm" d="${vpath}"/>${pairs}`;
+    svg.innerHTML = `<path class="varm" d="${vpath}"/>${legs}${pairs}`;
     const labels = [
       h('div', { class: 'varm-label left', style: { left: '0px', top: `${H + 6}px` } }, 'Define and design ↓'),
       h('div', { class: 'varm-label right', style: { right: '0px', top: `${H + 6}px` } }, '↑ Integrate and verify'),
@@ -150,6 +216,23 @@ export function createVHomeView(ctx) {
 
     const st = stages.find((x) => x.id === current) || stages[0];
     detail.replaceChildren(...stageDetail(st));
+  }
+
+  /** Light a stage and the stage it is paired with across the V. @param {string | null} id */
+  function lightPair(id) {
+    const st = id ? lastStages.find((x) => x.id === id) : null;
+    const on = new Set(st ? [st.id, ...(st.pair ? [st.pair] : []), ...lastStages.filter((x) => x.pair === st.id).map((x) => x.id)] : []);
+    vbox.classList.toggle('lighting', on.size > 0);
+    for (const c of vbox.querySelectorAll('.vstage')) c.classList.toggle('lit', on.has(/** @type {HTMLElement} */ (c).dataset.stage || ''));
+    for (const p of vbox.querySelectorAll('.vpair')) p.classList.toggle('lit', on.has(p.getAttribute('data-a') || '') && on.has(p.getAttribute('data-b') || ''));
+  }
+  /** Light the stages an element takes part in: its path across the V. @param {string | null} id */
+  function lightPath(id) {
+    const on = new Set(id ? lastStages.filter((x) => x.items.some((it) => it.el.id === id)).map((x) => x.id) : []);
+    // a requirement verified at a level lights its pair too, the way it travels the V
+    vbox.classList.toggle('lighting', on.size > 0);
+    for (const c of vbox.querySelectorAll('.vstage')) c.classList.toggle('lit', on.has(/** @type {HTMLElement} */ (c).dataset.stage || ''));
+    for (const p of vbox.querySelectorAll('.vpair')) p.classList.toggle('lit', on.has(p.getAttribute('data-a') || '') && on.has(p.getAttribute('data-b') || ''));
   }
 
   /** @param {Stage} st @param {{ x: number, y: number }} p @param {number} w @param {number} hh @param {boolean} on */
@@ -163,9 +246,11 @@ export function createVHomeView(ctx) {
       type: 'button', 'aria-pressed': String(on), title: `${st.title}: ${st.what}. ${st.total ? `${st.done} of ${st.total} ${st.measure}.` : 'Nothing here yet.'}`,
       style: { left: `${p.x}px`, top: `${p.y}px`, width: `${w}px`, height: `${hh}px`, '--lc': color },
       onclick: () => { openStage.set(model.root().id, st.id); render(); },
+      onmouseenter: () => lightPair(st.id), onmouseleave: () => lightPair(null),
+      'data-stage': st.id,
     },
     h('span', { class: 'vs-title' }, st.title),
-    h('span', { class: 'vs-what' }, st.what),
+    h('span', { class: 'vs-what', title: `ISO/IEC/IEEE 15288 §${PROCESS[st.id]?.clause} ${PROCESS[st.id]?.name}` }, h('span', { class: 'vs-iso mono' }, `§${PROCESS[st.id]?.clause}`), st.what),
     h('span', { class: 'vs-num' }, h('b', {}, st.total ? `${pc}%` : '—'), h('span', { class: 'muted small' }, st.total ? ` ${st.done}/${st.total} ${st.short}` : ' nothing here yet')),
     h('span', { class: 'cov-bar' + (right ? ' two' : '') },
       right ? h('span', { class: 'pass', style: { width: `${passed}%` } }) : null,
@@ -183,14 +268,24 @@ export function createVHomeView(ctx) {
     return [
       h('div', { class: 'vd-head' },
         h('div', {},
+          h('div', { class: 'vd-iso mono' }, `ISO/IEC/IEEE 15288 · §${PROCESS[st.id]?.clause} ${PROCESS[st.id]?.name}`),
           h('h3', {}, st.title),
           h('p', { class: 'muted small' }, st.total
             ? `${st.done} of ${st.total} ${st.measure}${st.side === 'right' ? `, ${st.passed} passed${st.failed ? `, ${st.failed} failed` : ''}` : ''}. ${gaps ? `${gaps} to do.` : 'Nothing missing.'}${pairName ? ` Paired with ${pairName}.` : ''}`
             : `Nothing at this stage yet.${pairName ? ` Paired with ${pairName}.` : ''}`)),
         st.add && layerPkg ? h('button', { class: 'btn sm', type: 'button', onclick: () => st.add && ctx.create(st.add.kind, layerPkg.id, st.add.props) }, icon('plus'), st.add.label) : null),
+      h('div', { class: 'vd-gates', role: 'list', 'aria-label': 'Ready to move on when' },
+        h('div', { class: 'vd-gates-k' }, 'Ready to move on when'),
+        gates(model, st).map((g) => {
+          const ok = g.total > 0 && g.done === g.total;
+          return h('div', { class: 'vd-gate' + (ok ? ' ok' : g.total ? '' : ' none'), role: 'listitem', style: { '--p': `${g.total ? Math.round((g.done / g.total) * 100) : 0}%` } },
+            h('span', { class: 'vd-gate-mark' }, ok ? '✓' : g.total ? '' : '–'),
+            h('span', { class: 'vd-gate-l' }, g.label),
+            h('span', { class: 'vd-gate-n mono' }, g.total ? `${g.done}/${g.total}` : 'n/a'));
+        })),
       sorted.length
         ? h('ul', { class: 'vd-list' }, sorted.slice(0, 200).map(({ el: e, ok, note }) => h('li', {},
-          h('button', { class: 'vd-item' + (ctx.selected() === e.id ? ' sel' : ''), type: 'button', title: `${e.name} · ${kindName(e.kind, n)}`, onclick: () => ctx.select(e.id) },
+          h('button', { class: 'vd-item' + (ctx.selected() === e.id ? ' sel' : ''), type: 'button', title: `${e.name} · ${kindName(e.kind, n)}`, onclick: () => ctx.select(e.id), onmouseenter: () => lightPath(e.id), onmouseleave: () => lightPath(null), onfocus: () => lightPath(e.id), onblur: () => lightPath(null) },
             h('span', { class: 'tchk ' + (ok ? 'ok' : note === 'Failed' ? 'bad' : note.startsWith('Planned') ? 'plan' : 'gap') }, ok ? '✓' : note === 'Failed' ? '✕' : '!'),
             h('span', { class: 'kbadge' }, ELEMENTS[e.kind].abbr),
             e.kind === 'requirement' && e.props.reqId ? h('span', { class: 'mono small vd-id' }, e.props.reqId) : null,

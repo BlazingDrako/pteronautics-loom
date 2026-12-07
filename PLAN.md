@@ -226,4 +226,24 @@ Chosen with the owner on 2026-11-22: the tools people reach for every day in a d
 - **Hyperlinks and notes**: link any element or diagram to another, a file or a URL; notes and comment callouts on diagrams.
 
 **Reviews**
-- **Presentation mode**: step through chosen diagrams full screen, with Run animations.
+- ✓ **Presentation mode**: every diagram as a slide, full window or full screen, after a title slide (coverage, open comments) and before a slide of open comments; each diagram slide lists the open comments on what it shows. Buttons for everything; arrows, Space, Home, End and Esc as shortcuts. Run animations in slides are still to come.
+- ✓ **Review comments pinned to elements**: a comment whose Review is Open or Resolved; open ones show as a pin on the element's boxes on every diagram. The Design review view lists them by element, to edit, resolve, reopen or delete. Saved in the SysML text as a `[Review: Open; author: …]` tag at the start of the comment.
+- ✓ **Baselines and differences** (INCOSE configuration management): save the model at a gate (SRR, PDR, CDR…), then see what was added, changed (field by field) and removed since, and outline added and changed boxes on every diagram. Kept with the project on this device; not in project folders (git is the baseline there) or exported files.
+
+## 11. M12: flight-deck look, INCOSE and engineering views
+
+Chosen with the owner on 2026-12-07. ✓ = done.
+
+**Look (shared with Atlas)**
+- ✓ `css/tokens.css` is Atlas's token sheet; Loom's older names are aliases. Atlas-style top bar (wordmark, Search, theme, Views menu), a readout strip for coverage and problems, neutral boxes with layer stripes, dot grid, line bridges where lines cross, a glow on the selection, Tidy animated, diagrams opening at a readable zoom.
+- ✓ **No panel ever covers a tool**: the model browser is a column or hidden, the properties panel is a docked column on the right (resizable from its edge), the readout strip is a row of its own, and menus are transient. Checked with both panels open at 1024 px and stacked below 900 px.
+- ✓ Home as a poster with the requirement → function → logical → physical thread drawn as you scroll; projects as rows with a small V; samples on Home.
+- ✓ Systems V drawn as a V with progress along each leg, ISO/IEC/IEEE 15288 clause per stage, and readiness gates. RFLP trace at full contrast, glowing threads on hover, line widths by count, gaps in red.
+
+**INCOSE**
+- ✓ The Guide to Writing Requirements rules, numbered (R2, R5, R6, R8–R10, R16, R17, R20, R21, R24, R26, R27, R32, R33, R35, R36) with the characteristics they serve; needs written as needs (Needs and Requirements Manual); attributes (rationale, success criteria, owner, source, type, criticality, risk); set-level checks (traces to a need, duplicate text, consistent units). An INCOSE rule set turns them all on.
+
+**Engineering views**
+- ✓ **Budgets and margins** (technical performance measures): a value (mass, power, cost) rolled up through the part tree with multiplicities and unit conversion, a contingency, a limit (typed, or read from a requirement's check or text), and the margin; a block that has the value and parts that do reads it as an allocation. Excel and CSV.
+- ✓ **Trade studies** (decision management): options against weighted criteria, scores 0–10, weighted results, the winner, how far each weight can move before the winner changes, and the decision with its rationale. Options can stand for blocks.
+- ✓ **Impact analysis**: from any element, what it realizes (up), what realizes or verifies it (down), what uses it, the tests to run again and the diagrams to check; all of it onto a new diagram in one click.

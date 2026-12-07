@@ -1,6 +1,6 @@
 // The project workspace: the model browser (resizable, or hidden), tabs (the open views and
 // diagrams), the floating properties panel, the project menu and the status bar.
-import { h, icon, brandMark, formatKeys, toast } from './dom.js';
+import { h, icon, brandMark, formatKeys, toast, resolvedTheme, toggleTheme } from './dom.js';
 import { createTree, kindBadge } from './tree.js';
 import { createPropsPanel } from './props.js';
 import { openFrameworkDialog } from './framework.js';
@@ -20,7 +20,7 @@ import { createGenericTableView } from '../views/gtable.js';
 import { replaceDialog } from './replace.js';
 import { bulkEditDialog, kindWithin } from './bulk.js';
 import { createVHomeView } from '../views/vhome.js';
-import { nextReqId } from '../model/trace.js';
+import { nextReqId, coverage, pct } from '../model/trace.js';
 import { populateReq } from '../canvas/populate.js';
 import { createTextPane } from './textpane.js';
 import { createSequenceView } from '../canvas/sdview.js';
@@ -40,6 +40,12 @@ import { openRulesDialog } from './rulesdlg.js';
 import { openPreferences } from './prefs.js';
 import { presetById, presetProps } from '../custom/presets.js';
 import { createLibraryView } from '../views/library.js';
+import { createBudgetView } from '../views/budget.js';
+import { createTradeView } from '../views/trade.js';
+import { impactOf } from '../model/impact.js';
+import { createBaselineView } from '../views/baseline.js';
+import { createReviewView, commentTarget, raiseComment } from '../views/review.js';
+import { openPresentation } from './present.js';
 import { importRequirements, exportRequirements, exportModelXmi, documentDialog, sendToApi, imageDialog } from './interop.js';
 
 /** @typedef {import('../model/model.js').Model} Model */
@@ -50,13 +56,17 @@ const VIEWS = [
   { id: 'v:home', name: 'Systems V', icon: 'vee', ready: true },
   { id: 'v:trace', name: 'RFLP trace', icon: 'trace', ready: true },
   { id: 'v:icd', name: 'Interfaces (ICD, N²)', icon: 'plug', ready: true },
+  { id: 'v:budget', name: 'Budgets & margins', icon: 'scale', ready: true },
+  { id: 'v:trade', name: 'Trade studies', icon: 'compare', ready: true },
+  { id: 'v:baseline', name: 'Baselines & changes', icon: 'flag', ready: true },
+  { id: 'v:review', name: 'Design review', icon: 'comment', ready: true },
   { id: 'overview', name: 'Model overview', icon: 'grid', ready: true },
   { id: 'diagrams', name: 'Diagrams', icon: 'diagram', ready: true },
   { id: 'tables', name: 'Tables & matrices', icon: 'table', ready: true },
   { id: 'v:library', name: 'SysML library', icon: 'book', ready: true },
 ];
 /** Project views that are not model elements. */
-const PROJECT_VIEWS = /** @type {Record<string, { name: string, icon: string }>} */ ({ 'v:home': { name: 'Systems V', icon: 'vee' }, 'v:trace': { name: 'RFLP trace', icon: 'trace' }, 'v:icd': { name: 'Interfaces', icon: 'plug' }, 'v:library': { name: 'SysML library', icon: 'book' } });
+const PROJECT_VIEWS = /** @type {Record<string, { name: string, icon: string }>} */ ({ 'v:home': { name: 'Systems V', icon: 'vee' }, 'v:trace': { name: 'RFLP trace', icon: 'trace' }, 'v:icd': { name: 'Interfaces', icon: 'plug' }, 'v:budget': { name: 'Budgets', icon: 'scale' }, 'v:trade': { name: 'Trade studies', icon: 'compare' }, 'v:baseline': { name: 'Baselines', icon: 'flag' }, 'v:review': { name: 'Design review', icon: 'comment' }, 'v:library': { name: 'SysML library', icon: 'book' } });
 /** Tabs for kinds of view. */
 const KIND_ICON = /** @type {Record<string, string>} */ ({ table: 'table', gtable: 'table', matrix: 'matrix', req: 'req', act: 'trace', stm: 'diagram', sd: 'list', uc: 'diagram', pkg: 'folder', par: 'sigma' });
 /** What a diagram must be made inside, when nothing suitable is selected. */
@@ -146,7 +156,31 @@ export function mountWorkspace(root, ctx) {
     problemsFor,
     showLines: () => settings.get().treeLines,
     setColor: (id, color) => { edit('Change the set\'s color', (tx) => tx.setProps(id, { color })); },
+    impact: (id) => impactDialog(id),
+    comment: (id) => commentOn(id),
   });
+  /** Raise a design review comment on an element (or the nearest one that can hold it). @param {string | null} id */
+  async function commentOn(id) {
+    const on = commentTarget(model, id);
+    if (!on) { toast('Select the element to comment on first', true); return; }
+    if (await raiseComment(model, edit, on, notation())) toast(`Comment pinned to ${on.name}. Resolve it in Design review.`);
+  }
+  /** Present every diagram with a picture as slides. */
+  function present() {
+    const ds = model.all().filter((d) => isDiagram(d.kind) && !GRID_KINDS.includes(d.kind) && (d.kind === 'sd' || Object.keys(d.layout?.nodes || {}).length));
+    if (!ds.length) { toast('There are no diagrams to present yet', true); return; }
+    const at = ds.findIndex((d) => d.id === active);
+    openPresentation({ model, notation, diagrams: ds, start: at >= 0 ? at + 1 : 0 });
+  }
+  /** Changes since a baseline, outlined on every diagram: one stylesheet, so canvases need no redraw. */
+  const diffStyle = h('style', { 'data-loom': 'baseline-marks' });
+  /** @param {Map<string, 'added' | 'changed'> | null} marks */
+  function setDiffMarks(marks) {
+    if (!marks || !marks.size) { diffStyle.textContent = ''; return; }
+    const sel = (/** @type {'added' | 'changed'} */ k) => [...marks].filter(([, v]) => v === k).map(([id]) => `.node[data-id="${CSS.escape(id)}"] .box`).join(',\n');
+    const added = sel('added'), changed = sel('changed');
+    diffStyle.textContent = `${added ? `${added} { stroke: var(--good) !important; stroke-width: 2.5px !important; filter: drop-shadow(0 0 6px color-mix(in srgb, var(--good) 55%, transparent)); }\n` : ''}${changed ? `${changed} { stroke: var(--warn) !important; stroke-width: 2.5px !important; stroke-dasharray: 6 3; }` : ''}`;
+  }
   /** Add a set of your own at the top of the model, and name it. */
   function newSet() {
     let id = '';
@@ -265,6 +299,10 @@ export function mountWorkspace(root, ctx) {
       if (id === 'v:home') v = createVHomeView({ ...base, create: (k, owner, props) => create(k, owner, props), openTrace: () => openDiagram('v:trace'), openTable: () => openOrCreate('table'), openMatrix: () => openOrCreate('matrix') });
       else if (id === 'v:trace') v = createTraceView(base);
       else if (id === 'v:icd') v = createIcdView(base);
+      else if (id === 'v:budget') v = createBudgetView(base);
+      else if (id === 'v:trade') v = createTradeView(base);
+      else if (id === 'v:baseline') v = createBaselineView({ ...base, projects: ctx.projects, projectId: () => meta.id, flush: () => flush(), marks: (mk) => setDiffMarks(mk) });
+      else if (id === 'v:review') v = createReviewView(base);
       else if (id === 'v:library') v = createLibraryView(base);
       else if (kind === 'table') v = createTableView(base);
       else if (kind === 'matrix') v = createMatrixView(base);
@@ -390,6 +428,48 @@ export function mountWorkspace(root, ctx) {
    * @param {string[]} ids
    */
   function diagramFrom(ids) {
+    diagramFromIds(ids);
+  }
+  /**
+   * Impact analysis: what to look at again if an element changes. Click an entry to select
+   * it; "Show on a new diagram" draws them all.
+   * @param {string} id
+   */
+  async function impactDialog(id) {
+    const r = impactOf(model, id);
+    if (!r) return;
+    const n = notation();
+    /** @type {string[]} */
+    const ids = [];
+    await modal({
+      title: `Impact of changing ${r.start.name}`, wide: true, ok: 'Close', noCancel: true,
+      build: (close) => {
+        const item = (/** @type {import('../model/model.js').Element} */ e, /** @type {string} */ note) => h('li', {},
+          h('button', { class: 'imp-item', type: 'button', title: `Select ${e.name}`, onclick: () => { close(true); select(e.id); } },
+            h('span', { class: 'imp-kind' }, kindName(e.kind, n)), h('span', { class: 'imp-name' }, e.kind === 'requirement' && e.props.reqId ? `${e.props.reqId} ${e.name}` : e.name), note ? h('span', { class: 'imp-note' }, note) : null));
+        const col = (/** @type {string} */ num, /** @type {string} */ title, /** @type {string} */ what, /** @type {any[]} */ items) => h('section', { class: 'imp-col' },
+          h('h3', {}, h('span', { class: 'imp-num' }, num), title), h('p', { class: 'muted small' }, what),
+          items.length ? h('ul', { class: 'imp-list' }, items) : h('p', { class: 'imp-none' }, 'Nothing'));
+        const hopNote = (/** @type {{ hops: number, via: string }} */ x) => `${x.via}${x.hops > 1 ? ` · ${x.hops} steps` : ''}`;
+        ids.push(...new Set([r.start.id, ...r.up.map((x) => x.el.id), ...r.down.map((x) => x.el.id), ...r.structure.map((x) => x.el.id)]));
+        const show = h('button', { class: 'btn sm', type: 'button', disabled: ids.length > 1 ? undefined : true, onclick: () => { close(true); diagramFromIds(ids); } }, icon('diagram'), 'Show on a new diagram');
+        return {
+          body: h('div', { class: 'imp' },
+            h('p', { class: 'imp-sum' }, r.count ? h('span', {}, h('b', {}, String(r.count)), ` element${r.count === 1 ? '' : 's'} to look at again, ${r.tests.length} test${r.tests.length === 1 ? '' : 's'} to run again and ${r.diagrams.length} diagram${r.diagrams.length === 1 ? '' : 's'} to check.`) : 'Nothing traces to or from this element, and nothing uses it. Changing it affects only itself.', show),
+            h('div', { class: 'imp-cols' },
+              col('01', 'Upstream', 'What it realizes: needs and requirements whose intent it carries.', r.up.sort((a, b) => a.hops - b.hops).map((x) => item(x.el, hopNote(x)))),
+              col('02', 'Downstream', 'What realizes, satisfies or verifies it.', r.down.sort((a, b) => a.hops - b.hops).map((x) => item(x.el, hopNote(x)))),
+              col('03', 'Structure', 'What uses it as a part, connects to it or specializes it.', r.structure.map((x) => item(x.el, x.via)))),
+            h('div', { class: 'imp-cols two' },
+              col('04', 'Tests to run again', 'Verifying anything above.', r.tests.map((t) => item(t, String(t.props.result || '')))),
+              col('05', 'Diagrams to check', 'Showing any of it. Click to open.', r.diagrams.map((d) => h('li', {}, h('button', { class: 'imp-item', type: 'button', onclick: () => { close(true); openDiagram(d.id); } }, h('span', { class: 'imp-kind' }, kindName(d.kind, n)), h('span', { class: 'imp-name' }, d.name))))))),
+          value: () => true,
+        };
+      },
+    });
+  }
+  /** @param {string[]} ids */
+  function diagramFromIds(ids) {
     const els = ids.map((id) => model.get(id)).filter((e) => !!e);
     if (!els.length) return;
     const kinds = new Set(els.map((e) => /** @type {any} */ (e).kind));
@@ -575,7 +655,9 @@ export function mountWorkspace(root, ctx) {
     const [label, cls, run] = states[folderState];
     return h('button', { class: `pill folder-pill ${cls}`, type: 'button', title: folderState === 'synced' ? `Saved to the folder “${n}” as SysML text. Click to save now.` : label, onclick: run }, icon('folder'), h('span', {}, label));
   }
+  let modelRev = 0;
   const unsub = model.subscribe((ev) => {
+    modelRev++;
     if (ev.cause === 'load') return;
     pending = true; saveState = 'saving';
     clearTimeout(saveTimer); saveTimer = setTimeout(flush, 400);
@@ -600,6 +682,7 @@ export function mountWorkspace(root, ctx) {
   }
   paintShell();
   const top = h('header', { class: 'topbar' });
+  top.classList.add('gb-top');
   const stage = h('div', { class: 'stage', role: 'region', 'aria-label': 'Model overview' });
   const tabbar = h('div', { class: 'tabbar', role: 'tablist', 'aria-label': 'Open views' });
   const content = h('div', { class: 'content' });
@@ -619,9 +702,9 @@ export function mountWorkspace(root, ctx) {
       pane.syncSelection(selected);
     } else if (!want && pane) { pane.dispose(); pane.el.remove(); pane = null; }
   }
-  const status = h('footer', { class: 'statusbar' });
+  const status = h('footer', { class: 'statusbar k-strip', 'aria-label': 'Readouts' });
   const crumbs = h('nav', { class: 'where', 'aria-label': 'Where you are' });
-  const mainEl = h('main', { class: 'main' }, tabbar, crumbs, workrow);
+  const mainEl = h('main', { class: 'main' }, tabbar, crumbs, workrow, status);
   function paintProblems() {
     const want = settings.get().problems;
     if (want && !problemsPanel) {
@@ -639,10 +722,7 @@ export function mountWorkspace(root, ctx) {
     else if (ev.key === 'ArrowDown') { ev.preventDefault(); /** @type {HTMLElement | null} */ (tree.el.querySelector('.ti-name.hit')?.closest('.ti') || tree.el.querySelector('.ti'))?.focus(); }
   });
   const sidebar = h('aside', { class: 'sidebar', 'aria-label': 'Model' },
-    h('div', { class: 'side-head' },
-      h('a', { class: 'brand', href: '#/', 'aria-label': 'Pteronautics Loom home' }, brandMark(), h('div', {}, h('div', { class: 'brand-name' }, 'Pteronautics'), h('div', { class: 'brand-sub brand-product' }, 'Loom'))),
-      h('button', { class: 'icon-btn sm side-hide', type: 'button', 'aria-label': 'Hide the sidebar', title: `Hide the sidebar (${formatKeys('Mod+B')})`, onclick: () => commands.run('view.sidebar') }, icon('sidebar'))),
-    h('div', { class: 'nav-group' }, h('span', { class: 'grow' }, 'Model'),
+    h('div', { class: 'nav-group side-title' }, h('span', { class: 'grow' }, 'Model'),
       h('button', { class: 'icon-btn xs', type: 'button', 'aria-label': 'Add an element', title: 'Add an element where the selection is', 'aria-haspopup': 'menu', onclick: (/** @type {Event} */ e) => addHereMenu(/** @type {HTMLElement} */ (e.currentTarget)) }, icon('plus')),
       h('button', { class: 'icon-btn xs', type: 'button', 'aria-label': 'Collapse all', title: 'Collapse all', onclick: () => tree.collapseAll() }, icon('collapse')),
       h('button', { class: 'icon-btn xs', type: 'button', 'aria-label': 'Browser options', title: 'Browser options', 'aria-haspopup': 'menu', onclick: (/** @type {Event} */ e) => popupMenu(/** @type {HTMLElement} */ (e.currentTarget), [
@@ -652,24 +732,56 @@ export function mountWorkspace(root, ctx) {
         { label: `${settings.get().treeLines ? '✓ ' : ''}Show lines (flows, transitions, connectors)`, run: () => settings.update((st) => { st.treeLines = !st.treeLines; }) },
         { label: 'Collapse all', run: () => tree.collapseAll() },
         { label: settings.get().density === 'compact' ? 'Comfortable spacing' : 'Compact spacing', run: () => settings.update((st) => { st.density = st.density === 'compact' ? 'comfortable' : 'compact'; }) },
-      ], { title: 'Model browser' }) }, icon('more'))),
+      ], { title: 'Model browser' }) }, icon('more')),
+      h('button', { class: 'icon-btn xs', type: 'button', 'aria-label': 'Hide the model browser', title: `Hide the model browser (${formatKeys('Mod+B')})`, onclick: () => commands.run('view.sidebar') }, icon('sidebar'))),
     treeFilter,
-    tree.el,
-    h('div', { class: 'nav-group' }, 'Views'),
-    VIEWS.map((v) => h('button', {
-      class: 'nav-item' + (v.ready ? '' : ' planned'), type: 'button', 'aria-disabled': v.ready ? undefined : 'true', 'aria-haspopup': v.id === 'diagrams' || v.id === 'tables' ? 'menu' : undefined,
-      onclick: (/** @type {Event} */ e) => {
-        if (v.id === 'overview') { active = 'overview'; paintMain(); }
-        else if (v.id === 'diagrams') diagramsMenu(/** @type {HTMLElement} */ (e.currentTarget));
-        else if (v.id === 'tables') gridsMenu(/** @type {HTMLElement} */ (e.currentTarget));
-        else if (isView(v.id)) openDiagram(v.id);
-      },
-    }, icon(v.icon), h('span', { class: 'nav-label' }, v.name), v.ready ? null : h('span', { class: 'soon' }, 'soon'))),
-    h('div', { class: 'sidebar-foot' },
-      h('a', { class: 'nav-item', href: '#/' }, icon('home'), h('span', { class: 'nav-label' }, 'All projects')),
-      h('button', { class: 'nav-item', type: 'button', onclick: () => commands.run('prefs.open') }, icon('palette'), h('span', { class: 'nav-label' }, 'Preferences')),
-      h('button', { class: 'nav-item', type: 'button', onclick: () => commands.run('help.shortcuts') }, icon('keyboard'), h('span', { class: 'nav-label' }, 'Shortcuts')),
-      h('div', { class: 'sidebar-credit' }, 'Made by Andrew Aguiar')));
+    tree.el);
+
+  // ---------- the Views menu (the top bar's Views button): every view, diagram and table, and the app ----------
+  const viewsBtn = h('button', { class: 'gb-btn gb-views', type: 'button', 'aria-haspopup': 'true', 'aria-expanded': 'false', 'aria-controls': 'views-menu', title: 'Every view of the project, and the app' }, h('span', {}, 'Views'), icon('menu'));
+  const viewsMenu = h('div', { class: 'gb-menu', id: 'views-menu', role: 'dialog', 'aria-label': 'Views', hidden: true });
+  document.body.append(viewsMenu);
+  function paintViewsMenu() {
+    const n = notation();
+    const col = (/** @type {string} */ num, /** @type {string} */ title, /** @type {any[]} */ items) => h('section', { class: 'gb-menu-col' }, h('h3', {}, h('span', { class: 'gb-n' }, num), title), ...items);
+    const item = (/** @type {string} */ ic, /** @type {string} */ label, /** @type {() => void} */ run, /** @type {boolean} */ on = false, /** @type {string} */ hint = '') =>
+      h('button', { type: 'button', class: on ? 'active' : '', 'aria-current': on ? 'page' : undefined, title: label, onclick: () => { setViewsMenu(false); run(); } }, icon(ic), h('span', {}, label), hint ? h('span', { class: 'gb-hint' }, hint) : null);
+    const diagrams = model.all().filter((e) => isDiagram(e.kind) && !GRID_KINDS.includes(e.kind)).sort((a, b) => a.name.localeCompare(b.name));
+    const grids = model.all().filter((e) => GRID_KINDS.includes(e.kind)).sort((a, b) => a.name.localeCompare(b.name));
+    viewsMenu.replaceChildren(
+      h('div', { class: 'gb-menu-grid' },
+        col('01', 'Project', VIEWS.filter((v) => v.id !== 'diagrams' && v.id !== 'tables').map((v) => item(v.icon, v.name, () => { if (v.id === 'overview') { active = 'overview'; paintMain(); } else openDiagram(v.id); }, active === v.id))),
+        col('02', 'Diagrams', [
+          ...diagrams.slice(0, 12).map((d) => item(KIND_ICON[d.kind] || 'diagram', d.name, () => openDiagram(d.id), active === d.id, d.kind)),
+          diagrams.length > 12 ? h('p', { class: 'gb-more' }, `and ${diagrams.length - 12} more in the model browser`) : null,
+          h('button', { type: 'button', class: 'gb-new', 'aria-haspopup': 'menu', onclick: (/** @type {Event} */ e) => diagramsMenu(/** @type {HTMLElement} */ (e.currentTarget)) }, icon('plus'), h('span', {}, 'Open or create a diagram…')),
+        ]),
+        col('03', 'Tables & matrices', [
+          ...grids.slice(0, 10).map((d) => item(KIND_ICON[d.kind] || 'table', d.name, () => openDiagram(d.id), active === d.id)),
+          h('button', { type: 'button', class: 'gb-new', 'aria-haspopup': 'menu', onclick: (/** @type {Event} */ e) => gridsMenu(/** @type {HTMLElement} */ (e.currentTarget)) }, icon('plus'), h('span', {}, 'Open or create a table…')),
+        ]),
+        col('04', 'Loom', [
+          h('a', { href: '#/', onclick: () => setViewsMenu(false) }, icon('home'), h('span', {}, 'All projects')),
+          item('palette', 'Preferences', () => commands.run('prefs.open'), false, formatKeys('Mod+,')),
+          item('keyboard', 'Shortcuts', () => commands.run('help.shortcuts')),
+          item('sidebar', settings.get().sidebar ? 'Hide the model browser' : 'Show the model browser', () => commands.run('view.sidebar'), false, formatKeys('Mod+B')),
+        ])),
+      h('div', { class: 'gb-menu-foot' }, h('span', { class: 'gb-credit' }, 'Pteronautics Loom'), h('span', { class: 'gb-credit' }, 'Made by Andrew Aguiar')));
+  }
+  const placeViews = () => { const r = viewsBtn.getBoundingClientRect(); viewsMenu.style.top = `${r.bottom + 8}px`; viewsMenu.style.right = `${Math.max(8, innerWidth - r.right)}px`; };
+  const viewsOutside = (/** @type {Event} */ e) => { const t = /** @type {Node} */ (e.target); if (!viewsMenu.contains(t) && !viewsBtn.contains(t) && !(/** @type {HTMLElement} */ (t).closest?.('.popmenu'))) setViewsMenu(false); };
+  const viewsEsc = (/** @type {KeyboardEvent} */ e) => { if (e.key === 'Escape' && !document.querySelector('.popmenu')) { e.preventDefault(); setViewsMenu(false, true); } };
+  /** @param {boolean} open @param {boolean} [refocus] */
+  function setViewsMenu(open, refocus) {
+    if (open === !viewsMenu.hidden) return;
+    viewsMenu.hidden = !open; viewsBtn.setAttribute('aria-expanded', String(open));
+    if (open) { paintViewsMenu(); placeViews(); addEventListener('pointerdown', viewsOutside, true); addEventListener('keydown', viewsEsc, true); addEventListener('resize', placeViews); /** @type {HTMLElement | null} */ (viewsMenu.querySelector('.active') || viewsMenu.querySelector('button, a'))?.focus(); }
+    else { removeEventListener('pointerdown', viewsOutside, true); removeEventListener('keydown', viewsEsc, true); removeEventListener('resize', placeViews); if (refocus) viewsBtn.focus(); }
+  }
+  viewsBtn.addEventListener('click', () => setViewsMenu(viewsMenu.hidden));
+  const themeBtn = h('button', { class: 'gb-btn gb-icon', type: 'button', onclick: () => toggleTheme() });
+  const paintThemeBtn = () => { const dark = resolvedTheme() === 'dark'; themeBtn.replaceChildren(icon(dark ? 'sun' : 'moon')); themeBtn.title = dark ? 'Light theme' : 'Dark theme'; themeBtn.setAttribute('aria-label', themeBtn.title); };
+  paintThemeBtn(); addEventListener('themechange', paintThemeBtn);
 
   // drag the sidebar's edge to resize it; double-click the edge for the default width
   const resizer = h('div', { class: 'side-resizer', role: 'separator', 'aria-orientation': 'vertical', 'aria-label': 'Resize the sidebar', tabindex: '0', title: 'Drag to resize · double-click to reset' });
@@ -744,22 +856,25 @@ export function mountWorkspace(root, ctx) {
   function paintTop() {
     const st = settings.get();
     top.replaceChildren(...[
-      st.sidebar ? null : h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Show the sidebar', title: `Show the sidebar (${formatKeys('Mod+B')})`, onclick: () => commands.run('view.sidebar') }, icon('sidebar')),
+      h('a', { class: 'gb-brand', href: '#/', title: 'Pteronautics Loom: all projects', 'aria-label': 'Pteronautics Loom: all projects' }, brandMark(), h('span', { class: 'gb-name' }, 'Pteronautics'), h('span', { class: 'gb-sub' }, 'Loom')),
+      h('button', { class: 'k-tile side-tile', type: 'button', 'aria-pressed': String(st.sidebar), title: `${st.sidebar ? 'Hide' : 'Show'} the model browser (${formatKeys('Mod+B')})`, onclick: () => commands.run('view.sidebar') }, icon('sidebar'), h('span', { class: 'k-tile-l' }, 'Model')),
       h('nav', { class: 'crumbs', 'aria-label': 'Breadcrumb' },
-        h('a', { href: '#/', class: 'crumb-link' }, 'Projects'), h('span', { class: 'sep' }, '›'),
+        h('a', { href: '#/', class: 'crumb-link' }, 'Projects'), h('span', { class: 'sep' }, '/'),
         h('button', { class: 'crumb-project', type: 'button', 'aria-haspopup': 'menu', title: 'Project: settings, files, exchange and more', onclick: (/** @type {Event} */ e) => projectMenu(/** @type {HTMLElement} */ (e.currentTarget)) },
           h('b', { class: 'crumb-current' }, model.root().name), icon('chevDown'))),
-      h('div', { style: { flex: '1' } }),
+      h('div', { class: 'grow' }),
       h('div', { class: 'undo-group' },
         h('button', { class: 'icon-btn', type: 'button', disabled: model.canUndo() ? undefined : true, 'aria-label': 'Undo', title: model.canUndo() ? `Undo ${model.undoLabel()} (${formatKeys('Mod+Z')})` : 'Nothing to undo', onclick: () => commands.run('edit.undo') }, icon('undo')),
         h('button', { class: 'icon-btn', type: 'button', disabled: model.canRedo() ? undefined : true, 'aria-label': 'Redo', title: model.canRedo() ? `Redo ${model.redoLabel()} (${formatKeys('Mod+Shift+Z')})` : 'Nothing to redo', onclick: () => commands.run('edit.redo') }, icon('redo'))),
-      h('button', { class: 'palette-trigger', type: 'button', onclick: () => commands.run('palette.open'), 'aria-label': 'Search the model or run a command' },
-        icon('search'), h('span', { class: 'pt-label' }, 'Search the model or run a command'), h('span', { class: 'kbd' }, formatKeys('Mod+K'))),
       h('div', { class: 'top-tools' },
         h('button', { class: 'icon-btn' + (st.textPane ? ' on' : ''), type: 'button', 'aria-label': 'SysML v2 text', 'aria-pressed': String(st.textPane), title: `SysML v2 text (${formatKeys('Mod+E')})`, onclick: () => commands.run('view.text') }, icon('code')),
         h('button', { class: 'icon-btn' + (st.problems ? ' on' : ''), type: 'button', 'aria-label': 'Problems', 'aria-pressed': String(st.problems), title: `Problems (${formatKeys('Mod+Shift+M')})`, onclick: () => commands.run('view.problems') }, icon('alert')),
         h('button', { class: 'icon-btn' + (props.isOpen() ? ' on' : ''), type: 'button', 'aria-label': 'Properties', 'aria-pressed': String(props.isOpen()), title: `Properties of the selection (${formatKeys('Mod+.')}, or double-click an element)`, onclick: () => toggleProps() }, icon('panel'))),
-    ].filter((x) => x !== null));
+      h('div', { class: 'gb-cluster' },
+        h('button', { class: 'gb-btn gb-search palette-trigger', type: 'button', onclick: () => commands.run('palette.open'), 'aria-label': 'Search the model or run a command', title: `Search the model or run a command (${formatKeys('Mod+K')})` },
+          icon('search'), h('span', { class: 'pt-label' }, 'Search'), h('span', { class: 'kbd' }, formatKeys('Mod+K'))),
+        themeBtn, viewsBtn),
+    ]);
   }
   /** Show the selection's properties, or close them. */
   function toggleProps() { props.toggle(selected); paintTop(); }
@@ -799,28 +914,54 @@ export function mountWorkspace(root, ctx) {
       h('div', { class: 'lgrid' }, layerCards)));
   }
 
+  // the readout strip under the views: coverage measured from the model (worked out a moment after edits), problems, and the file
+  /** @type {import('../model/trace.js').Coverage | null} */
+  let cov = null;
+  let covTimer = 0;
+  let covVersion = -1;
+  function refreshCoverage() {
+    if (covVersion === modelRev) return;
+    clearTimeout(covTimer);
+    covTimer = window.setTimeout(() => { try { cov = coverage(model); covVersion = modelRev; } catch { cov = null; } paintStatus(); }, cov ? 300 : 0);
+  }
   function paintStatus() {
     const st = settings.get();
+    refreshCoverage();
+    /** A readout: label, the number, a detail line, and a bar for how far along. */
+    const ro = (/** @type {string} */ label, /** @type {{ total: number, done: number } | null} */ m, /** @type {string} */ open, /** @type {string} */ what) => {
+      const p = m ? pct(m) : 0;
+      return h('button', { class: 'k-ro' + (m && m.total && p < 100 ? ' partial' : ''), type: 'button', style: { '--p': `${p}%` }, title: m ? `${label}: ${m.done} of ${m.total} ${what}. Open the ${open === 'v:trace' ? 'RFLP trace' : 'Systems V'}` : label, onclick: () => openDiagram(open) },
+        h('span', { class: 'k-ro-l' }, label),
+        h('span', { class: 'k-ro-v' }, h('b', {}, m && m.total ? `${p}%` : '–'), h('span', { class: 'k-ro-d' }, m ? `${m.done}/${m.total}` : '')));
+    };
     status.replaceChildren(...[
-      h('span', { class: 'save-state ' + saveState }, h('span', { class: 'ok-dot' }), saveState === 'saved' ? 'Saved on this device' : saveState === 'saving' ? 'Saving…' : 'Not saved'),
-      h('span', {}, `${(model.elementCount() - 1 - model.sets().length)} elements`),
-      folderPill(),
+      ro('Satisfied', cov?.satisfied || null, 'v:home', 'requirements satisfied'),
+      ro('Verified', cov?.verified || null, 'v:home', 'requirements verified'),
+      ro('Allocated', cov?.functions || null, 'v:trace', 'functions allocated'),
+      ro('Realized', cov?.logical || null, 'v:trace', 'logical blocks realized physically'),
       problemsPill(),
-      h('span', { class: 'grow' }),
-      h('button', { class: 'pill notation-pill', type: 'button', 'aria-haspopup': 'menu', title: 'Change the notation: the names Loom uses (the model stays the same)', onclick: (/** @type {Event} */ e) => notationMenu(/** @type {HTMLElement} */ (e.currentTarget)) }, st.notation === 'guided' ? 'Guided notation' : st.notation === 'v2' ? 'SysML v2 notation' : 'SysML notation', icon('chevDown')),
+      h('div', { class: 'strip-meta' },
+        h('span', { class: 'save-state ' + saveState }, h('span', { class: 'ok-dot' }), saveState === 'saved' ? 'Saved on this device' : saveState === 'saving' ? 'Saving…' : 'Not saved'),
+        h('span', { class: 'mono' }, `${(model.elementCount() - 1 - model.sets().length)} elements`),
+        folderPill(),
+        h('button', { class: 'pill notation-pill', type: 'button', 'aria-haspopup': 'menu', title: 'Change the notation: the names Loom uses (the model stays the same)', onclick: (/** @type {Event} */ e) => notationMenu(/** @type {HTMLElement} */ (e.currentTarget)) }, st.notation === 'guided' ? 'Guided' : st.notation === 'v2' ? 'SysML v2' : 'SysML', icon('chevDown'))),
     ].filter((x) => x !== null));
   }
 
   /** The status bar's problem counts: click to show or hide the problems panel. */
   function problemsPill() {
     const r = validator.report(), c = r.counts;
-    if (r.version < 0) return h('span', { class: 'pill prob-pill', title: 'Checking the model against the rules' }, icon('clock'), h('span', {}, 'Checking…'));
+    const shown = settings.get().problems;
+    if (r.version < 0) return h('span', { class: 'k-ro no-bar prob-ro', title: 'Checking the model against the rules' }, h('span', { class: 'k-ro-l' }, 'Problems'), h('span', { class: 'k-ro-v' }, h('b', {}, '…'), h('span', { class: 'k-ro-d' }, 'checking')));
     const total = c.error + c.warning + c.info;
-    return h('button', { class: 'pill prob-pill' + (c.error ? ' has-error' : c.warning ? ' has-warning' : ''), type: 'button', 'aria-pressed': String(settings.get().problems),
-      title: `${total ? `${c.error} errors, ${c.warning} warnings, ${c.info} notes` : 'No problems'}. ${settings.get().problems ? 'Hide' : 'Show'} the problems panel (${formatKeys('Mod+Shift+M')})`,
+    return h('button', { class: 'k-ro no-bar prob-ro' + (c.error ? ' has-error' : c.warning ? ' has-warning' : ''), type: 'button', 'aria-pressed': String(shown),
+      title: `${total ? `${c.error} errors, ${c.warning} warnings, ${c.info} notes` : 'No problems'}. ${shown ? 'Hide' : 'Show'} the problems panel (${formatKeys('Mod+Shift+M')})`,
       onclick: () => commands.run('view.problems') },
-    total ? [c.error ? h('span', { class: 'sev-error' }, icon(SEV_ICON.error), String(c.error)) : null, c.warning ? h('span', { class: 'sev-warning' }, icon(SEV_ICON.warning), String(c.warning)) : null, c.info ? h('span', { class: 'sev-info' }, icon(SEV_ICON.info), String(c.info)) : null]
-      : [icon('check'), h('span', {}, 'No problems')]);
+    h('span', { class: 'k-ro-l' }, 'Problems'),
+    h('span', { class: 'k-ro-v' }, h('b', {}, String(total)),
+      h('span', { class: 'k-ro-d prob-counts' }, total
+        ? [c.error ? h('span', { class: 'sev-error' }, icon(SEV_ICON.error), String(c.error)) : null, c.warning ? h('span', { class: 'sev-warning' }, icon(SEV_ICON.warning), String(c.warning)) : null, c.info ? h('span', { class: 'sev-info' }, icon(SEV_ICON.info), String(c.info)) : null]
+        : [icon('check'), 'none'])));
   }
 
   function paintTabs() {
@@ -888,11 +1029,11 @@ export function mountWorkspace(root, ctx) {
     v.invalidate();
   }
 
-  shell.append(sidebar, resizer, top, mainEl, status, props.el);
+  shell.append(top, sidebar, resizer, mainEl, props.el);
   paintPane();
   paintProblems();
   checkFolderOnOpen();
-  root.replaceChildren(shell);
+  root.replaceChildren(shell, diffStyle);
   paintTop(); paintMain(); paintStatus();
 
   /** Commands the app routes here while this project is open. */
@@ -922,6 +1063,12 @@ export function mountWorkspace(root, ctx) {
     openOrCreate,
     openIcd,
     diagramFrom,
+    /** Impact analysis of the selection. */
+    impact() { if (selected) impactDialog(selected); },
+    /** Raise a review comment on the selection. */
+    comment() { commentOn(selected); },
+    canComment: () => !!commentTarget(model, selected),
+    present,
     /** The rows selected in the model browser (⌘/Shift-click selects several). */
     browserSelection: () => tree.multi(),
     /** Set a property on many elements: the boxes selected on the diagram, or everything of a kind inside the selected package. */
@@ -998,7 +1145,7 @@ export function mountWorkspace(root, ctx) {
       const p = problemsPanel?.step(dir);
       if (p) toast(p.message);
     },
-    dispose() { props.dispose(); pane?.dispose(); clearTimeout(saveTimer); flush(); unsub(); unsubSettings(); unsubValid(); validator.dispose(); removeEventListener('beforeunload', onUnload); views.forEach((v) => v.dispose()); },
+    dispose() { setViewsMenu(false); viewsMenu.remove(); removeEventListener('themechange', paintThemeBtn); clearTimeout(covTimer); props.dispose(); pane?.dispose(); clearTimeout(saveTimer); flush(); unsub(); unsubSettings(); unsubValid(); validator.dispose(); removeEventListener('beforeunload', onUnload); views.forEach((v) => v.dispose()); },
   };
 }
 

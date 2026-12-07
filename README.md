@@ -15,6 +15,14 @@ They are separate programs under the Pteronautics name. Loom stands on its own.
 
 ## What works today (1.2.0 in progress: everyday tools and interfaces)
 
+- **Budgets & margins** (Views): mass, power or cost added up through the part tree, times each part's multiplicity and converted to one unit, plus a contingency, against a limit you type or one read from a requirement. Readouts for estimate, contingency, predicted, limit and margin; a tree of where it goes, with allocations checked; Excel and CSV.
+- **Trade studies** (Views): options scored 0–10 against weighted criteria, the weighted result and winner, how far each weight can move before the winner changes, and the decision and its rationale.
+- **Impact of a change**: the **Impact** button in the properties panel (or right-click in the model browser) lists what an element realizes, what realizes or verifies it, what uses it, the tests to run again and the diagrams to check.
+- **Baselines & changes** (Views): save the model at a review gate, then see what was added, changed (field by field, before and after) and removed since; *Mark on diagrams* outlines added boxes in green and changed ones in amber.
+- **Design review** (Views): pin comments to elements (the **Comment** button in the properties panel), resolve or reopen them, and **Present** every diagram as slides with its open comments beside it.
+- **INCOSE wording rules**: the Guide to Writing Requirements rules, each with its number (GtWR R8, R24…), needs written as needs, requirement attributes and set-level checks; choose the INCOSE rule set in the validation rules.
+- **The properties panel is docked** on the right and resized from its edge, so nothing ever floats over a toolbar or tool tile.
+
 - **Arrange**: align left, right, top, bottom or on centers, space evenly across or down, and make boxes the same width, height or size, from the **Arrange** menu on any diagram or the command palette. What moves with a box (a composite state's insides, a part's nested parts and ports) moves too, and it is one undo step.
 - **Pictures**: the picture button on a diagram's toolbar copies or downloads it as **PNG** (1×, 2× or 4×) or **SVG**, with Loom's fonts inside and, if you like, a SysML frame naming it (`bdd [package] Logical [Air vehicle structure]`). Mod+Alt+C copies it at once with your last choices.
 - **Generic tables** (Tables & matrices › New generic table, or the command palette): any kinds of element as rows, in a package or the whole model, with the columns you pick and order: properties, members (parts with their types, ports, values with units), relationships either way, and stereotypes' tagged values. Double-click a cell to edit it, click a header to sort, right-click it to move or hide the column; filter, **Set…** on the rows shown, Excel and CSV. A new table starts with what its package holds most of.
@@ -214,7 +222,7 @@ Plain ES modules, no build step, no dependencies. Python 3 is the only requireme
 
 ## Tests
 
-Open http://localhost:8800/tests/ with the server running. It runs the settings, commands and shortcuts, fuzzy search, model core, files/import/export/projects, diagram (placing, boxes, lines, layout) internal block diagram (connectors, connection rules, nesting, layout), requirements and traceability (IDs, levels, coverage, threads, requirement diagrams, tables, matrices, the RFLP trace and the Systems V), SysML v2 text, folders and zip (parsing, printing, round trips, editing as text, errors, folder files, zip, the project store, and a live workspace saving to a folder), behavior (activities and swimlane allocation, state nesting, sequences, use case subjects, packages, deletion cascades, behavior as text), analysis and simulation, and validation and customization (every rule, rule sets, custom rules, ignoring and fixing, stereotypes in the model, on diagrams, in text and in folders, view presets, settings and shortcut remapping), interop and documents (ReqIF, Excel and CSV round trips and files from other tools, Cameo XMI import and export round trips, the SysML v2 API against a mock server, documents and diagram pictures, the library), and release (the validation worker following edits and finding the same problems as the page, the offline file list and manifest, every sample building cleanly and round-tripping, the desktop files) tests. Results are also left in `window.__results`.
+Open http://localhost:8800/tests/ with the server running. It runs the settings, commands and shortcuts, fuzzy search, model core, files/import/export/projects, diagram (placing, boxes, lines, layout) internal block diagram (connectors, connection rules, nesting, layout), requirements and traceability (IDs, levels, coverage, threads, requirement diagrams, tables, matrices, the RFLP trace and the Systems V), SysML v2 text, folders and zip (parsing, printing, round trips, editing as text, errors, folder files, zip, the project store, and a live workspace saving to a folder), behavior (activities and swimlane allocation, state nesting, sequences, use case subjects, packages, deletion cascades, behavior as text), analysis and simulation, and validation and customization (every rule, rule sets, custom rules, ignoring and fixing, stereotypes in the model, on diagrams, in text and in folders, view presets, settings and shortcut remapping), interop and documents (ReqIF, Excel and CSV round trips and files from other tools, Cameo XMI import and export round trips, the SysML v2 API against a mock server, documents and diagram pictures, the library), engineering views (budgets, trade studies, impact, baselines and differences, review comments, INCOSE wording rules, line bridges), and release (the validation worker following edits and finding the same problems as the page, the offline file list and manifest, every sample building cleanly and round-tripping, the desktop files) tests. Results are also left in `window.__results`.
 
 **Benchmarks:** http://localhost:8800/tests/bench.html checks the performance budgets in [PLAN.md](PLAN.md): opening a 50,000-element model; panning, zooming, editing and moving blocks on a 2,000-block diagram; coverage, the requirements table and the dependency matrix on 10,000 requirements; printing, parsing, building and applying 16,000 lines of SysML v2 text; a 400-step activity and a 1,000-message sequence; and validating 50,000 elements, on the page and in the worker.
 
@@ -231,7 +239,8 @@ Loom never needs Node to run; this is only a check.
 ## Layout
 
 ```
-index.html, css/loom.css     app page and styles (design tokens shared with Atlas)
+index.html, css/loom.css     app page and styles
+css/tokens.css               design tokens, a copy of Atlas's (keep the two in step)
 src/app.js                   startup, routing (#/ home, #/p/<id> project), commands and shortcuts
 src/commands.js              the command registry and shortcut matching
 src/settings.js              user settings with safe defaults (integrations off)
@@ -280,6 +289,15 @@ src/views/vhome.js           the Systems V
 src/views/trace.js           the RFLP trace lanes
 src/views/table.js           the requirements table
 src/views/matrix.js          the dependency matrix
+src/model/budget.js          budgets: roll-ups, contingency, limits and margins
+src/views/budget.js          the budgets and margins view
+src/model/trade.js           trade studies: weighted results and sensitivity
+src/views/trade.js           the trade studies view
+src/model/impact.js          impact analysis: what a change reaches
+src/model/diff.js            differences between a baseline and the model
+src/views/baseline.js        the baselines and changes view
+src/views/review.js          the design review view and review comments
+src/ui/present.js            presentation mode
 src/text/lexer.js            SysML v2 tokens, name quoting, doc text
 src/text/parser.js           the SysML v2 parser (text → tree)
 src/text/printer.js          the canonical printer (model → text, one file per layer)

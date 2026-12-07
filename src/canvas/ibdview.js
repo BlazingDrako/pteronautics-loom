@@ -14,7 +14,7 @@ import { popupMenu } from '../ui/menu.js';
 import { ARRANGE, arrange, arrangeMenu } from './arrange.js';
 import { ibdScene, packIbd, routeConnectors, partLabel, portLabel, snapToBorder, sideOf, containerAt, PORT, PART } from './ibd.js';
 import { canConnect, orderEnds, matchingPort, effectiveDirection } from './connect.js';
-import { pathData } from './route.js';
+import { pathData, bridgePoints } from './route.js';
 import { FONTS, ellipsize, resetMeasureCache } from './measure.js';
 import { FRAME, parseKey, partKey, portKey, ownerKey } from '../model/paths.js';
 import { kindName } from '../model/metamodel.js';
@@ -30,6 +30,8 @@ import { shapeRoute, moveSegment, nearestSegment, lineToKeep } from './lines.js'
 
 const GRID = 10;
 const MIN_K = 0.1, MAX_K = 3;
+/** The smallest zoom a diagram opens at, so its text stays readable (Fit still shows all of it). */
+const READABLE = 0.85;
 /** @type {Map<string, { x: number, y: number, k: number, seen?: boolean }>} */
 const cameras = new Map();
 /** @param {string} t */
@@ -148,7 +150,7 @@ export function createIbdView(ctx) {
     const d = diagram();
     const sc = scene();
     if (!d || !sc) { camG.innerHTML = ''; return; }
-    if (firstFit && stage.clientWidth) { firstFit = false; fitNow(); }
+    if (firstFit && stage.clientWidth) { firstFit = false; fitNow(true); }
     camG.setAttribute('transform', `matrix(${cam.k} 0 0 ${cam.k} ${-cam.x * cam.k} ${-cam.y * cam.k})`);
     const grid = cam.k * 20 < 8 ? 100 : 20;
     stage.style.backgroundSize = `${grid * cam.k}px ${grid * cam.k}px`;
@@ -194,12 +196,13 @@ export function createIbdView(ctx) {
 
     // connectors (shaped by hand where they were: drag a segment, or the item label)
     const shapes = d.layout?.lines || {};
-    for (const c of sc.conns) {
-      const auto = cache.routes.get(c.id);
-      if (!auto || auto.length < 2) continue;
-      const pts = lineDrag?.id === c.id && lineDrag.pts ? lineDrag.pts : shapeRoute(auto, shapes[c.id]);
+    const connPts = sc.conns.map((c) => { const auto = cache.routes.get(c.id); return !auto || auto.length < 2 ? [] : lineDrag?.id === c.id && lineDrag.pts ? lineDrag.pts : shapeRoute(auto, shapes[c.id]); });
+    const connHops = bridgePoints(connPts);
+    for (const [ci, c] of sc.conns.entries()) {
+      const pts = connPts[ci];
+      if (pts.length < 2) continue;
       const off = lineDrag?.id === c.id && lineDrag.label ? lineDrag.label : { x: shapes[c.id]?.lx || 0, y: shapes[c.id]?.ly || 0 };
-      const dPath = pathData(pts);
+      const dPath = pathData(pts, 6, connHops[ci]);
       const on = c.el.id === selectedEl;
       out.push(`<path class="c-hit" data-el="${c.el.id}" data-line="${esc(c.id)}" d="${dPath}"/><path class="conn${on ? ' sel' : ''}" d="${dPath}"/>`);
       if (showFlows && c.flow !== 'None') {
@@ -291,12 +294,14 @@ export function createIbdView(ctx) {
   }
   /** @param {number} f */
   const zoomBy = (f) => zoomTo(cam.k * f);
-  function fitNow() {
+  /** @param {boolean} [opening] the diagram has just been opened */
+  function fitNow(opening = false) {
     const f = layout()[FRAME];
     const { w, h: hh } = size();
     if (!f) return;
     cam.k = Math.min(1.25, Math.max(MIN_K, Math.min((w - 80) / (f.w + 200), (hh - 80) / (f.h + 60))));
     cam.x = f.x + f.w / 2 - w / 2 / cam.k; cam.y = f.y + f.h / 2 - hh / 2 / cam.k;
+    if (opening && cam.k < READABLE) { cam.k = READABLE; cam.x = Math.min(f.x + f.w / 2 - w / 2 / cam.k, f.x - 40 / cam.k); cam.y = f.y - 40 / cam.k; }
   }
   function fit() { fitNow(); invalidate(); }
 

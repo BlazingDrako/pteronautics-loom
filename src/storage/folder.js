@@ -16,10 +16,15 @@ import { TextError } from '../text/lexer.js';
 import { keysOf } from '../text/names.js';
 import { VERSION } from '../version.js';
 import { parseConfig, configText } from '../validate/engine.js';
+import { canonJson } from '../model/budget.js';
 
 /** The validation settings as saved in project.json (an object), from the root's text. @param {string} text */
 const validationOut = (text) => { if (!text) return undefined; try { return JSON.parse(text); } catch { return undefined; } };
 /** And back: the same text the app writes, whatever the key order in the file. @param {unknown} v */
+/** Budgets and trade studies: kept as JSON text on the root, written as JSON. @param {unknown} text */
+const jsonOut = (text) => { if (!text) return undefined; try { const v = JSON.parse(String(text)); return Array.isArray(v) && v.length ? v : undefined; } catch { return undefined; } };
+/** @param {unknown} v */
+const jsonIn = (v) => (Array.isArray(v) && v.length ? canonJson(v) : '');
 const validationIn = (v) => (v && typeof v === 'object' ? configText(parseConfig(v)) : '');
 
 /** @typedef {import('../model/model.js').Model} Model */
@@ -76,6 +81,8 @@ export function projectFiles(m, meta) {
     ...(printed.some((f) => !f.layer) ? { sets: printed.filter((f) => !f.layer).map((f) => f.path), order: printed.map((f) => f.path) } : {}),
     ...(m.root().props.framework ? { framework: String(m.root().props.framework) } : {}),
     ...(m.root().props.validation ? { validation: validationOut(m.root().props.validation) } : {}),
+    ...(jsonOut(m.root().props.budgets) ? { budgets: jsonOut(m.root().props.budgets) } : {}),
+    ...(jsonOut(m.root().props.trades) ? { trades: jsonOut(m.root().props.trades) } : {}),
   }) + '\n';
   files[IDS_FILE] = stableJson(ids) + '\n';
   files[LAYOUT_FILE] = stableJson(layouts) + '\n';
@@ -132,7 +139,7 @@ export function modelFromFiles(files) {
   const order = Array.isArray(proj.order) ? proj.order.filter((x) => typeof x === 'string') : [];
   const all = [...layerEls, ...ownEls].map((e, i) => ({ e, at: order.includes(e.path) ? order.indexOf(e.path) : order.length + i }));
   all.sort((a, b) => a.at - b.at);
-  skel.loadRaw([{ id: rootId, kind: 'package', name, owner: null, props: { idPrefix: '', validation: validationIn(proj.validation), framework: frameworkIn(proj.framework), doc: '' } }, .../** @type {any[]} */ (all.map(({ e }) => { const { path: _p, ...rest } = e; return rest; }))]);
+  skel.loadRaw([{ id: rootId, kind: 'package', name, owner: null, props: { idPrefix: '', validation: validationIn(proj.validation), framework: frameworkIn(proj.framework), budgets: jsonIn(proj.budgets), trades: jsonIn(proj.trades), doc: '' } }, .../** @type {any[]} */ (all.map(({ e }) => { const { path: _p, ...rest } = e; return rest; }))]);
 
   const inputs = parsed.map((p) => ({ layerId: /** @type {string} */ ((p.layer ? layerEls.find((l) => l.layer === p.layer) : ownEls.find((o) => o.path === p.path))?.id), node: p.node, path: p.path }));
   let snap;
@@ -170,7 +177,7 @@ export function snapshotFromFiles(m, files) {
   try {
     const snap = buildSnapshot(m, inputs, { hint: (k) => /** @type {string | undefined} */ (ids.get(k)), layouts, preferLayouts: true });
     if (typeof proj.name === 'string' && proj.name.trim()) snap.elements[0].name = proj.name.trim().slice(0, 200);
-    snap.elements[0].props = { ...snap.elements[0].props, validation: validationIn(proj.validation), framework: frameworkIn(proj.framework) };
+    snap.elements[0].props = { ...snap.elements[0].props, validation: validationIn(proj.validation), framework: frameworkIn(proj.framework), budgets: jsonIn(proj.budgets), trades: jsonIn(proj.trades) };
     return snap;
   } catch (e) {
     if (e instanceof TextError) throw new FileError(/** @type {any} */ (e).file || sysml[0], e.message, e.line, e.col);

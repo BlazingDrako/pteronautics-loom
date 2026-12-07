@@ -6,6 +6,7 @@ import { populateAct } from '../canvas/act.js';
 import { populateStm } from '../canvas/stm.js';
 import { populateUc, populatePkg } from '../canvas/uc.js';
 import { populatePar } from '../canvas/par.js';
+import { canonJson } from './budget.js';
 
 /** @param {import('./model.js').Model} m */
 export function buildKestrel(m) {
@@ -17,8 +18,8 @@ export function buildKestrel(m) {
 
     // Requirements
     const needs = tx.create('package', { owner: R, name: 'Stakeholder needs', props: { idPrefix: 'SN-' } });
-    const sn1 = tx.create('requirement', { owner: needs, name: 'Survey a large site per sortie', props: { reqId: 'SN-01', text: 'The operator shall be able to survey 40 km² in one sortie.', priority: 'Must' } });
-    const sn2 = tx.create('requirement', { owner: needs, name: 'Carry a mapping camera', props: { reqId: 'SN-02', text: 'The operator shall be able to fly a survey-grade mapping camera.', priority: 'Must' } });
+    const sn1 = tx.create('requirement', { owner: needs, name: 'Survey a large site per sortie', props: { reqId: 'SN-01', text: 'The survey operators need the UAS to survey 40 km² in one sortie.', priority: 'Must' } });
+    const sn2 = tx.create('requirement', { owner: needs, name: 'Carry a mapping camera', props: { reqId: 'SN-02', text: 'The survey operators need the UAS to fly a survey-grade mapping camera.', priority: 'Must' } });
     const sys = tx.create('package', { owner: R, name: 'System requirements', props: { idPrefix: 'REQ-' } });
     const endur = tx.create('requirement', { owner: sys, name: 'Endurance', props: { reqId: 'REQ-PRF-001', text: 'The air vehicle shall fly for at least 3.0 h at survey speed.', priority: 'Must', method: 'Analysis' } });
     const cruise = tx.create('requirement', { owner: sys, name: 'Cruise speed', props: { reqId: 'REQ-PRF-004', text: 'The air vehicle shall cruise at 22 m/s or faster.', priority: 'Should', method: 'Analysis' } });
@@ -48,6 +49,10 @@ export function buildKestrel(m) {
     tx.create('part', { owner: av, name: 'propulsion', props: { type: prop } });
     tx.create('part', { owner: av, name: 'avionics', props: { type: avion } });
     tx.create('part', { owner: av, name: 'payload', props: { type: pay } });
+    // masses, for the mass budget: the propulsion system's own value is its allocation
+    tx.create('attribute', { owner: prop, name: 'mass', props: { value: '6', unit: 'kg' } });
+    tx.create('attribute', { owner: avion, name: 'mass', props: { value: '1.2', unit: 'kg' } });
+    tx.create('attribute', { owner: pay, name: 'mass', props: { value: '2.5', unit: 'kg' } });
     const batt = tx.create('partDef', { owner: L, name: 'Battery Pack' });
     tx.create('attribute', { owner: batt, name: 'capacity', props: { value: '16', unit: 'Ah' } });
     tx.create('attribute', { owner: batt, name: 'mass', props: { value: '3.74', unit: 'kg' } });
@@ -56,6 +61,7 @@ export function buildKestrel(m) {
     const pwm = tx.create('interfaceDef', { owner: L, name: 'PWM Signal' });
     const esc = tx.create('partDef', { owner: L, name: 'ESC' });
     tx.create('attribute', { owner: esc, name: 'maxCurrent', props: { value: '80', unit: 'A' } });
+    tx.create('attribute', { owner: esc, name: 'mass', props: { value: '120', unit: 'g' } });
     const escPwr = tx.create('port', { owner: esc, name: 'pwrIn', props: { type: power, direction: 'in' } });
     const escCmd = tx.create('port', { owner: esc, name: 'cmdIn', props: { type: pwm, direction: 'in' } });
 
@@ -72,6 +78,7 @@ export function buildKestrel(m) {
     tx.setProps(esc, { applied: [{ s: crit }, { s: cots, tags: { [supplier]: 'Supplier A' } }] });
     const escOut = tx.create('port', { owner: esc, name: 'phaseOut', props: { type: ac, direction: 'out' } });
     const motor = tx.create('partDef', { owner: L, name: 'Motor' });
+    tx.create('attribute', { owner: motor, name: 'mass', props: { value: '0.45', unit: 'kg' } });
     const motorIn = tx.create('port', { owner: motor, name: 'phaseIn', props: { type: ac, direction: 'in' } });
     const pBattery = tx.create('part', { owner: prop, name: 'battery', props: { type: batt } });
     const pEsc = tx.create('part', { owner: prop, name: 'esc', props: { type: esc } });
@@ -101,6 +108,16 @@ export function buildKestrel(m) {
     tx.link('derive', endur, sn1);
     tx.link('derive', cruise, sn1);
     tx.link('derive', payload, sn2);
+    // a mass budget and a trade study, so both views open with something in them
+    tx.setProps(m.root().id, {
+      budgets: canonJson([{ id: 'mass', name: 'Mass budget', attr: 'mass', unit: 'kg', root: av, contingency: 15, limit: '12 kg', req: '' }]),
+      trades: canonJson([{
+        id: 'chem', name: 'Battery chemistry', decision: 'Li-ion: the endurance gain outweighs its cost, and its cycle life halves pack replacements.',
+        criteria: [{ name: 'Specific energy', weight: 5 }, { name: 'Cycle life', weight: 3 }, { name: 'Cost', weight: 2 }, { name: 'Supply risk', weight: 2 }],
+        options: [{ name: 'LiPo', el: '' }, { name: 'Li-ion 21700', el: '' }, { name: 'Li-S', el: '' }],
+        scores: { '0:0': 6, '0:1': 5, '0:2': 8, '0:3': 9, '1:0': 8, '1:1': 8, '1:2': 6, '1:3': 8, '2:0': 10, '2:1': 3, '2:2': 3, '2:3': 3 },
+      }]),
+    });
     tx.link('verify', tEnergy, energy);
     tx.link('verify', tPayload, payload);
     tx.link('verify', tCruise, cruise);

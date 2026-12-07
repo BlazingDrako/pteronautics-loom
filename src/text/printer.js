@@ -91,7 +91,8 @@ export function printPackage(m, pkgId) {
         const plain = `${[...p.end1.path, ...(p.end1.port ? [p.end1.port] : [])].map((id) => m.get(id)?.name).join('.')} → ${[...p.end2.path, ...(p.end2.port ? [p.end2.port] : [])].map((id) => m.get(id)?.name).join('.')}`;
         return `${e.name && e.name !== plain ? `connection ${q} ` : ''}connect ${a} to ${b}`;
       }
-      case 'comment': return `comment ${q} ${docBody(p.doc || '')}`;
+      // a design review comment keeps its state as a tag at the start of its text
+      case 'comment': return `comment ${q} ${docBody(p.review === 'Open' || p.review === 'Resolved' ? `[Review: ${p.review}${p.author ? `; author: ${String(p.author).replace(/[\]\n]/g, ' ')}` : ''}] ${p.doc || ''}` : p.doc || '')}`;
       case 'controlNode': return `${CONTROL_WORDS[p.nodeKind] || 'decide'} ${q}`;
       case 'flow': {
         const a = ref(p.from, e, 'from'), b = ref(p.to, e, 'to');

@@ -172,18 +172,68 @@ export function routeAll(rects, edges) {
   });
 }
 
-/** SVG path data for a route, with small rounded corners. @param {Pt[]} pts */
-export function pathData(pts, radius = 6) {
+/**
+ * SVG path data for a route, with small rounded corners, and little bridges where it hops over
+ * lines drawn before it (`hops`: crossing points on its horizontal segments, from bridgePoints).
+ * @param {Pt[]} pts @param {number} [radius] @param {Pt[]} [hops]
+ */
+export function pathData(pts, radius = 6, hops = []) {
   if (pts.length < 2) return '';
+  const R = 4; // a bridge's radius
+  /** the corner cut at each inner point */
+  const cut = pts.map((b, i) => {
+    if (i === 0 || i === pts.length - 1) return 0;
+    const a = pts[i - 1], c = pts[i + 1];
+    return Math.min(radius, Math.abs(b.x - a.x + b.y - a.y) / 2, Math.abs(c.x - b.x + c.y - b.y) / 2);
+  });
   let d = `M${pts[0].x} ${pts[0].y}`;
-  for (let i = 1; i < pts.length - 1; i++) {
-    const a = pts[i - 1], b = pts[i], c = pts[i + 1];
-    const r = Math.min(radius, Math.abs(b.x - a.x + b.y - a.y) / 2, Math.abs(c.x - b.x + c.y - b.y) / 2);
-    const ux = Math.sign(b.x - a.x), uy = Math.sign(b.y - a.y), vx = Math.sign(c.x - b.x), vy = Math.sign(c.y - b.y);
-    d += ` L${b.x - ux * r} ${b.y - uy * r} Q${b.x} ${b.y} ${b.x + vx * r} ${b.y + vy * r}`;
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1], b = pts[i];
+    const ux = Math.sign(b.x - a.x), uy = Math.sign(b.y - a.y);
+    const sx = a.x + ux * cut[i - 1], ex = b.x - ux * cut[i];
+    // bridges on a horizontal segment, in the order the line meets them
+    if (uy === 0 && ux !== 0 && hops.length) {
+      const lo = Math.min(sx, ex) + R + 2, hi = Math.max(sx, ex) - R - 2;
+      const on = hops.filter((p) => Math.abs(p.y - a.y) < 0.5 && p.x > lo && p.x < hi).map((p) => p.x).sort((p, q) => (p - q) * ux);
+      let last = -Infinity;
+      for (const x of on) {
+        if (Math.abs(x - last) < 2 * R + 2) continue;
+        last = x;
+        d += ` L${x - ux * R} ${a.y} A${R} ${R} 0 0 ${ux > 0 ? 1 : 0} ${x + ux * R} ${a.y}`;
+      }
+    }
+    if (i < pts.length - 1) {
+      const c = pts[i + 1], r = cut[i];
+      const vx = Math.sign(c.x - b.x), vy = Math.sign(c.y - b.y);
+      d += ` L${b.x - ux * r} ${b.y - uy * r} Q${b.x} ${b.y} ${b.x + vx * r} ${b.y + vy * r}`;
+    } else d += ` L${b.x} ${b.y}`;
   }
-  const last = pts[pts.length - 1];
-  return d + ` L${last.x} ${last.y}`;
+  return d;
+}
+
+/**
+ * Where each route crosses a vertical segment of a route drawn before it: a later line hops
+ * over earlier ones on its horizontal segments, so crossings never read as junctions.
+ * @param {Pt[][]} routes @returns {Pt[][]}
+ */
+export function bridgePoints(routes) {
+  /** @type {{ x: number, y0: number, y1: number, k: number }[]} */
+  const verts = [];
+  /** @type {Pt[][]} */
+  const out = routes.map(() => []);
+  routes.forEach((pts, k) => {
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1], b = pts[i];
+      if (a.y !== b.y) continue;
+      const x0 = Math.min(a.x, b.x), x1 = Math.max(a.x, b.x);
+      for (const v of verts) if (v.k !== k && v.x > x0 + 1 && v.x < x1 - 1 && a.y > v.y0 + 1 && a.y < v.y1 - 1) out[k].push({ x: v.x, y: a.y });
+    }
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1], b = pts[i];
+      if (a.x === b.x && a.y !== b.y) verts.push({ x: a.x, y0: Math.min(a.y, b.y), y1: Math.max(a.y, b.y), k });
+    }
+  });
+  return out;
 }
 
 /** Unit direction of the segment ending at the last point (or starting at the first). @param {Pt[]} pts @param {'start' | 'end'} at */

@@ -108,13 +108,13 @@ export function createProblemsPanel(ctx) {
       ...items.slice(0, MAX_ROWS).map((p, i) => {
         const e = m.get(p.id);
         const row = h('div', { class: `prob sev-${p.severity}${sel === p.id ? ' sel' : ''}${i === cursor ? ' cur' : ''}`, role: 'listitem' },
-          h('button', { class: 'prob-main', type: 'button', title: `${p.message}\n${ruleTitle(cfg, p.rule)}${RULE_BY_ID.get(p.rule) ? ` · ${RULE_BY_ID.get(p.rule)?.help}` : ''}`,
+          h('button', { class: 'prob-main', type: 'button', title: `${p.message}\n${ruleTitle(cfg, p.rule)}${RULE_BY_ID.get(p.rule) ? ` · ${RULE_BY_ID.get(p.rule)?.help}` : ''}${RULE_BY_ID.get(p.rule)?.ref ? `\nINCOSE · ${RULE_BY_ID.get(p.rule)?.ref}` : ''}`,
             // clicking re-renders the list, so a double-click is read from the second click's count
             onclick: (/** @type {MouseEvent} */ ev) => { if (ev.detail === 2) { ctx.reveal(p.id); return; } cursor = i; ctx.select(p.id); render(); } },
           h('span', { class: 'prob-ic', 'aria-label': p.severity }, icon(SEV_ICON[p.severity])),
           h('span', { class: 'prob-msg' }, p.message),
           e ? h('span', { class: 'prob-el' }, h('span', { class: 'kbadge' }, ELEMENTS[e.kind]?.abbr || ''), h('span', { class: 'prob-where' }, where(p.id) || kindName(e.kind, n))) : null,
-          h('span', { class: 'prob-rule' }, ruleTitle(cfg, p.rule))),
+          h('span', { class: 'prob-rule' }, ruleTitle(cfg, p.rule), RULE_BY_ID.get(p.rule)?.ref ? h('span', { class: 'prob-ref mono' }, ` · ${RULE_BY_ID.get(p.rule)?.ref?.split(' · ')[0]}`) : null)),
           p.fix ? h('button', { class: 'btn sm prob-fix', type: 'button', title: p.fix.label, onclick: () => ctx.fix(p) }, icon('wand'), h('span', {}, p.fix.label)) : null,
           h('button', { class: 'icon-btn sm prob-ignore', type: 'button', 'aria-label': `Ignore: ${p.message}`, title: 'Ignore this problem (you can show ignored problems again from Rules)', onclick: () => ctx.ignore(p) }, icon('eyeOff')));
         return row;

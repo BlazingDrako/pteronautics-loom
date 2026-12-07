@@ -58,7 +58,7 @@ export function buildCubeSat(m) {
 
     // ---- requirements ----
     const mission = tx.create('package', { owner: R, name: 'Mission needs', props: { idPrefix: 'MN-' } });
-    const mn1 = tx.create('requirement', { owner: mission, name: 'Operate the payload every orbit', props: { reqId: 'MN-01', text: 'The spacecraft shall be able to run the imaging payload once per orbit.', priority: 'Must' } });
+    const mn1 = tx.create('requirement', { owner: mission, name: 'Operate the payload every orbit', props: { reqId: 'MN-01', text: 'The mission team needs the spacecraft to run the imaging payload once per orbit.', priority: 'Must' } });
     const reqs = tx.create('package', { owner: R, name: 'Power requirements', props: { idPrefix: 'EPS-' } });
     const orbitPower = tx.create('requirement', { owner: reqs, name: 'Orbit-average power', props: { reqId: 'EPS-001', text: 'The solar array shall supply at least 7 W averaged over one orbit at end of life.', priority: 'Must', method: 'Analysis', check: 'orbitAveragePower >= 7 [W]' } });
     const storage = tx.create('requirement', { owner: reqs, name: 'Eclipse energy', props: { reqId: 'EPS-002', text: 'The battery shall store at least 20 Wh to carry the spacecraft through a 36 min eclipse.', priority: 'Must', method: 'Analysis', check: 'capacity >= 20 [Wh]' } });
@@ -162,7 +162,7 @@ export function buildCubeSat(m) {
     const pBoard = tx.create('partDef', { owner: P, name: 'PC/104 power board' });
 
     // ---- traces ----
-    tx.link('derive', orbitPower, mn1); tx.link('derive', storage, mn1); tx.link('derive', bus, mn1);
+    tx.link('derive', orbitPower, mn1); tx.link('derive', storage, mn1); tx.link('derive', bus, mn1); tx.link('derive', telemetry, mn1);
     tx.link('satisfy', array, orbitPower); tx.link('satisfy', batt, storage); tx.link('satisfy', pcdu, bus); tx.link('satisfy', pcdu, telemetry);
     tx.link('verify', tBudget, orbitPower); tx.link('verify', tCycle, storage); tx.link('verify', tBus, bus); tx.link('verify', tTlm, telemetry);
     tx.link('refine', harvest, orbitPower);

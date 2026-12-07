@@ -15,6 +15,7 @@ import { interopTests } from './loom/interop.tests.js';
 import { releaseTests } from './loom/release.tests.js';
 import { uiTests } from './loom/ui.tests.js';
 import { toolsTests } from './loom/tools.tests.js';
+import { engineeringTests } from './loom/engineering.tests.js';
 
 /** @typedef {{ name: string, pass: boolean, detail: string, group?: string }} Result */
 /** @typedef {(name: string, pass: unknown, detail?: unknown) => void} Log */
@@ -39,6 +40,7 @@ const SUITES = [
   ['loom', 'Analysis and simulation: units, solver, live checks, running diagrams', analysisTests],
   ['loom', 'Validation and customization: rules, problems, stereotypes, presets, shortcuts', customTests],
   ['loom', 'Interop and documents: ReqIF, Excel, CSV, Cameo XMI, SysML v2 API, documents, library', interopTests],
+  ['loom', 'Engineering: budgets, trade studies, impact, baselines, review, INCOSE wording, line bridges', engineeringTests],
   ['release', 'Release: validation worker, offline app, samples, desktop', releaseTests],
   ['ui', 'Workspace: browser dragging and menus, properties panel, sidebar, tool palettes', uiTests],
   ['tools', 'Everyday tools: arrange, pictures, back and forward', toolsTests],

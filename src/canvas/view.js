@@ -26,7 +26,7 @@ const KINDS = /** @type {Record<string, any>} */ ({ bdd: bddKind, req: reqKind, 
 const RUNS = /** @type {Record<string, (m: any, d: any) => import('../ui/runpanel.js').RunAdapter>} */ ({ act: activityAdapter, stm: machineAdapter });
 /** The element a layout key stands for: its last id ("p1/p2/attr" is the value attr). @param {string} key */
 const lastId = (key) => key.slice(key.lastIndexOf('/') + 1);
-import { routeAll, pathData } from './route.js';
+import { routeAll, pathData, bridgePoints } from './route.js';
 import { layered } from './layout.js';
 import { FONTS, ellipsize, resetMeasureCache } from './measure.js';
 import { ELEMENTS, RELATIONSHIPS, kindName } from '../model/metamodel.js';
@@ -92,6 +92,8 @@ const GRID = 10;
 const LOD_ZOOM = 0.2;      // below this zoom (text a couple of pixels high), boxes show only their name
 const CULL_MARGIN = 160;   // px around the window that is still drawn
 const MIN_K = 0.08, MAX_K = 3;
+/** The smallest zoom a diagram opens at, so its text stays readable (Fit still shows all of it). */
+const READABLE = 0.85;
 
 /** Cameras survive switching tabs. @type {Map<string, Camera>} */
 const cameras = new Map();
@@ -529,7 +531,7 @@ export function createDiagramView(ctx) {
         const top = folder ? 14 : 0;
         if (folder) g.append(s('path', { class: 'box tab', d: `M0 ${top} V3 a3 3 0 0 1 3 -3 H${Math.min(120, r.w * 0.45) - 3} a3 3 0 0 1 3 3 V${top}` }));
         g.append(s('rect', { class: 'box', y: top, width: r.w, height: r.h - top, rx: shape === 'round' ? 16 : folder ? 3 : 10 }));
-        if (c.layerColor && !folder) g.append(s('rect', { class: 'strip', x: 12, y: 0, width: Math.max(0, r.w - 24), height: 3, rx: 1.5, style: `fill:${c.layerColor}` }));
+        if ((c.layerColor || fill) && !folder) g.append(s('rect', { class: 'strip', x: 12, y: top, width: Math.max(0, r.w - 24), height: 3, rx: 1.5, style: fill ? '' : `fill:${c.layerColor}` }));
         if (lod) {
           text('n-name lod', cx, Math.min(r.h / 2 + 6, 40) + top, c.name, inner, FONTS.name);
           break;
@@ -561,6 +563,13 @@ export function createDiagramView(ctx) {
       const b = s('g', { class: `pbadge sev-${sev}`, 'data-badge': lastId(id), transform: `translate(${round ? r.w * 0.85 : r.w - 3} ${round ? r.h * 0.15 : 3})` });
       b.append(s('title', {}, probs.map((p) => p.message).join('\n')), s('circle', { r: lod ? 11 : 8.5 }), s('text', { y: lod ? 4.5 : 3.5, style: lod ? 'font-size:13px' : '' }, probs.length > 9 ? '9+' : String(probs.length)));
       g.append(b);
+    }
+    // an open design review comment: a pin on the top-left corner
+    const openRev = model.children(lastId(id)).filter((x) => x.kind === 'comment' && x.props.review === 'Open');
+    if (openRev.length && !c.under) {
+      const pin = s('g', { class: 'rpin', transform: `translate(3 3)` });
+      pin.append(s('title', {}, openRev.map((x) => `${x.props.author ? `${x.props.author}: ` : ''}${x.props.doc || x.name}`).join('\n')), s('path', { d: 'M-8 -7 H8 V5 H-1 L-5 9 V5 H-8 Z' }), s('text', { y: 2.5 }, openRev.length > 9 ? '9+' : String(openRev.length)));
+      g.append(pin);
     }
     if (selected && sel.size === 1) {
       const handles = /** @type {[number, number, string][]} */ (c.fixed ? (shape === 'bar' ? [[r.w, r.h / 2, 'e']] : []) : [[r.w, r.h / 2, 'e'], [r.w / 2, r.h, 's'], [r.w, r.h, 'se']]);
@@ -597,7 +606,7 @@ export function createDiagramView(ctx) {
     if (!d) return;
     const ids = shownIds();
     empty.hidden = ids.length > 0;
-    if (firstFit && ids.length && stage.clientWidth) { firstFit = false; fitNow(); }
+    if (firstFit && ids.length && stage.clientWidth) { firstFit = false; fitNow(true); }
     camG.setAttribute('transform', `matrix(${cam.k} 0 0 ${cam.k} ${-cam.x * cam.k} ${-cam.y * cam.k})`);
     const grid = cam.k * GRID * 2 < 8 ? GRID * 10 : GRID * 2;
     stage.style.backgroundSize = `${grid * cam.k}px ${grid * cam.k}px`;
@@ -679,8 +688,10 @@ export function createDiagramView(ctx) {
     const shapes = d.layout?.lines || {};
     const eKey = `${geomKey}|${selectedEl}|${lod}|${routes.length}|${routes.length ? routes[0].edge.id + routes[routes.length - 1].edge.id : ''}|${marksStamp}|${d.layout?.lines ? JSON.stringify(d.layout.lines) : ''}|${lineDrag ? JSON.stringify(lineDrag) : ''}`;
     const parts = [];
-    if (eKey !== edgesKey) for (const rt of routes) {
-      const pts = shapedPoints(rt), dPath = pathData(pts);
+    const allPts = eKey !== edgesKey ? routes.map((rt) => shapedPoints(rt)) : [];
+    const hopsOf = eKey !== edgesKey ? bridgePoints(allPts) : [];
+    if (eKey !== edgesKey) for (const [ri, rt] of routes.entries()) {
+      const pts = allPts[ri], dPath = pathData(pts, 6, hopsOf[ri]);
       const on = rt.edge.element === selectedEl;
       // a label, moved by hand if it was; labels can be dragged, and double-clicking one puts it back
       const shape = shapes[rt.edge.id];
@@ -763,7 +774,8 @@ export function createDiagramView(ctx) {
   }
   /** @param {number} f */
   const zoomBy = (f) => zoomTo(cam.k * f);
-  function fitNow() {
+  /** @param {boolean} [opening] the diagram has just been opened */
+  function fitNow(opening = false) {
     const ids = shownIds();
     const { w, h: hh } = size();
     if (!ids.length) { cam.x = -40; cam.y = -40; cam.k = 1; return; }
@@ -772,6 +784,11 @@ export function createDiagramView(ctx) {
     const pad = 48;
     cam.k = Math.min(1.25, Math.max(MIN_K, Math.min((w - pad * 2) / (x1 - x0), (hh - pad * 2) / (y1 - y0))));
     cam.x = (x0 + x1) / 2 - w / 2 / cam.k; cam.y = (y0 + y1) / 2 - hh / 2 / cam.k;
+    if (opening && cam.k < READABLE) {
+      // opening a big diagram: start where its text is readable, at its top left, rather than shrinking it all
+      cam.k = READABLE;
+      cam.x = Math.min((x0 + x1) / 2 - w / 2 / cam.k, x0 - pad / cam.k); cam.y = y0 - pad / cam.k;
+    }
   }
   function fit() { fitNow(); invalidate(); }
 
@@ -1093,6 +1110,33 @@ export function createDiagramView(ctx) {
     toast(`Added ${nAdded} related ${K.kind === 'req' ? 'element' : 'block'}${nAdded > 1 ? 's' : ''}`);
   }
 
+  /**
+   * Boxes glide from where they were to where they are now (after Tidy layout), and the lines,
+   * already routed to the new places, fade in. Nothing moves if the system asks for less motion.
+   * @param {Map<string, Rect>} before
+   */
+  function glide(before) {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    requestAnimationFrame(() => {
+      /** @type {SVGGElement[]} */
+      const moving = [];
+      for (const [id, old] of before) {
+        const g = /** @type {SVGGElement | undefined} */ (built.get(id)?.g), now = rectOf(id);
+        if (!g || (Math.abs(old.x - now.x) < 1 && Math.abs(old.y - now.y) < 1)) continue;
+        g.style.transition = 'none';
+        g.style.transform = `translate(${old.x}px, ${old.y}px)`;
+        moving.push(g);
+        g.dataset.to = `translate(${now.x}px, ${now.y}px)`;
+      }
+      if (!moving.length) return;
+      edgesG.style.transition = 'none'; edgesG.style.opacity = '0';
+      void svg.getBoundingClientRect();
+      for (const g of moving) { g.style.transition = 'transform 320ms cubic-bezier(.2, .8, .2, 1)'; g.style.transform = g.dataset.to || ''; }
+      edgesG.style.transition = 'opacity 240ms ease 200ms'; edgesG.style.opacity = '1';
+      setTimeout(() => { for (const g of moving) { g.style.transition = ''; g.style.transform = ''; delete g.dataset.to; } edgesG.style.transition = ''; edgesG.style.opacity = ''; }, 520);
+    });
+  }
+
   /** Auto-layout everything. */
   function tidy() {
     const ids = shownIds();
@@ -1109,12 +1153,14 @@ export function createDiagramView(ctx) {
     }
     // tidying routes every line afresh, so lines shaped by hand go back to automatic
     const lines = diagram()?.layout?.lines;
+    const before = new Map(ids.map((id) => [id, rectOf(id)]));
     ctx.edit('Tidy layout', (tx) => {
       tx.place(diagramId, patch);
       K.afterPlace?.(model, tx, diagram(), Object.keys(patch).filter((k) => patch[k]));
       if (lines) tx.shape(diagramId, Object.fromEntries(Object.keys(lines).map((k) => [k, null])));
     });
     fit();
+    glide(before);
   }
 
   /** Align, space or size the selected boxes (what moves with a box, like a state's insides, moves too). @param {import('./arrange.js').ArrangeOp} op */

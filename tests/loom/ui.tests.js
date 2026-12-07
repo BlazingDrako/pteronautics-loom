@@ -203,7 +203,12 @@ export async function uiTests(log) {
     dbl(prop.id);
     await wait();
     const panel = /** @type {HTMLElement} */ (host.querySelector('.ppanel'));
-    log('Double-clicking an element opens its properties in a floating panel', !panel.hidden && panel.querySelector('.ppanel-name')?.textContent === 'Propulsion System');
+    log('Double-clicking an element opens its properties in a docked panel', !panel.hidden && panel.querySelector('.ppanel-name')?.textContent === 'Propulsion System');
+    {
+      // docked beside the work area, never over it: no toolbar or tool tile can be covered
+      const pr = panel.getBoundingClientRect(), mr = /** @type {HTMLElement} */ (host.querySelector('.main')).getBoundingClientRect();
+      log('The properties panel sits beside the work area, not over it', getComputedStyle(panel).position !== 'fixed' && (pr.width === 0 || pr.left >= mr.right - 1), `${Math.round(pr.left)} vs ${Math.round(mr.right)}`);
+    }
     log('The panel has the name, description, relationships and more', !!panel.querySelector('input.field') && /Relationships/.test(panel.textContent || ''));
     const nameField = /** @type {HTMLInputElement} */ (panel.querySelector('input.field'));
     nameField.value = 'Propulsion'; nameField.dispatchEvent(new Event('change'));
@@ -233,16 +238,22 @@ export async function uiTests(log) {
 
     // ---------- the sidebar ----------
     const shell = /** @type {HTMLElement} */ (host.querySelector('.shell'));
-    log('No inspector column: the workspace takes the width', !host.querySelector('.shell > .inspector') && getComputedStyle(shell).gridTemplateColumns.trim().split(/\s+/).length === 2, getComputedStyle(shell).gridTemplateColumns);
+    {
+      // the properties column is there only while the panel is open
+      const cols = getComputedStyle(shell).gridTemplateColumns.trim().split(/\s+/);
+      log('No inspector column: the workspace takes the width', !host.querySelector('.shell > .inspector') && (cols.length === 2 || (cols.length === 3 && parseFloat(cols[2]) === 0)), getComputedStyle(shell).gridTemplateColumns);
+    }
     const resizer = /** @type {HTMLElement} */ (host.querySelector('.side-resizer'));
     resizer.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', shiftKey: true, bubbles: true }));
     await wait();
     log('The sidebar\'s edge resizes it (here with the keyboard)', settings.get().sidebarWidth === 300 && shell.style.getPropertyValue('--side-w') === '300px');
     settings.update((st) => { st.sidebar = false; });
-    log('The sidebar can be hidden, and the top bar offers it back', shell.classList.contains('no-side') && !!host.querySelector('.topbar [aria-label="Show the sidebar"]'));
+    log('The sidebar can be hidden, and the top bar offers it back', shell.classList.contains('no-side') && host.querySelector('.topbar .side-tile')?.getAttribute('aria-pressed') === 'false');
     settings.update((st) => { st.sidebar = true; st.sidebarWidth = 260; });
 
     // ---------- tool palettes ----------
+    // close the properties column first: the diagram gets the whole width back
+    if (!panel.hidden) panel.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     await wait(60);
     const pal = () => [...host.querySelectorAll('.dview .tpal .tbtn[data-tool]')].map((x) => x.getAttribute('aria-label'));
     log('A block definition diagram\'s palette: select, block, interface block, generalization', ['Select', 'Block', 'Interface block', 'Generalization'].every((x) => pal().includes(x)), pal().join(', '));

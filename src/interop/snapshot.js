@@ -7,10 +7,11 @@ import { createSequenceView } from '../canvas/sdview.js';
 
 /** @typedef {import('../model/model.js').Model} Model */
 
-/** The light theme's tokens (css/loom.css), set on the offscreen host so a dark app still draws light pictures. */
+/** The light theme's tokens (css/tokens.css), set on the offscreen host so a dark app still draws light pictures. */
 const LIGHT = {
-  '--bg': '#f2f4f7', '--bg-elev': '#ffffff', '--bg-sunk': '#eceef3', '--stage': '#ffffff', '--border': '#e0e4ea', '--border-strong': '#c9cfd9',
-  '--text': '#141820', '--text-2': '#4a5261', '--text-3': '#5f6878', '--accent': '#1677b3', '--on-accent': '#ffffff', '--accent-soft': 'rgba(22, 119, 179, 0.11)',
+  '--bg': '#f4f6f9', '--surface': '#ffffff', '--sunk': '#eef1f5', '--glass': '#ffffff', '--stage': '#ffffff', '--line': 'rgba(20, 40, 70, 0.12)', '--line-strong': 'rgba(20, 40, 70, 0.24)',
+  '--bg-elev': '#ffffff', '--bg-sunk': '#eef1f5', '--border': 'rgba(20, 40, 70, 0.12)', '--border-strong': 'rgba(20, 40, 70, 0.24)',
+  '--text': '#10141b', '--text-2': '#465061', '--text-3': '#5f6878', '--accent': '#1677b3', '--on-accent': '#ffffff', '--accent-soft': 'rgba(22, 119, 179, 0.11)',
   '--hl': '#d9483b', '--hl-soft': 'rgba(217, 72, 59, 0.11)', '--good': '#1a7f37', '--warn': '#b26a00', '--bad': '#cf222e', '--lam': '#12a594', '--turb': '#8b5cf6',
   '--sep': '#c2255c', '--upper': '#1677b3', '--lower': '#d9483b', '--wake': '#6b7280', '--glow': 'rgba(22, 119, 179, 0.10)',
   '--layer-r': '#d9483b', '--layer-f': '#12a594', '--layer-l': '#8b5cf6', '--layer-p': '#1677b3', 'color-scheme': 'light',
@@ -18,7 +19,7 @@ const LIGHT = {
 /** Style properties a picture needs. */
 const PROPS = ['fill', 'fill-opacity', 'stroke', 'stroke-width', 'stroke-dasharray', 'stroke-linecap', 'stroke-linejoin', 'stroke-opacity', 'opacity', 'font-family', 'font-size', 'font-weight', 'font-style', 'letter-spacing', 'text-anchor', 'dominant-baseline', 'display'];
 /** Shapes that only catch the mouse. */
-const HIT = '.hit, .e-hit, .c-hit, .sd-hit, .sd-life-hit, .handle, .link-handle, .pbadge, .rubber, .lasso, .coll';
+const HIT = '.hit, .e-hit, .c-hit, .sd-hit, .sd-life-hit, .handle, .link-handle, .pbadge, .rpin, .rubber, .lasso, .coll';
 
 const frame = () => new Promise((r) => requestAnimationFrame(() => r(undefined)));
 
