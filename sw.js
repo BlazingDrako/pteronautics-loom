@@ -4,7 +4,7 @@
 // Every app file is cached when the worker installs. While online, files still come from the
 // network first (so a new version shows up on the next load) and the cache is refreshed;
 // offline, or when the network is slow to answer, the cached copy is used.
-const CACHE = 'loom-1.1.0-950c697a93';
+const CACHE = 'loom-1.1.0-4fe8d2f05c';
 const FILES = [
   "index.html",
   "manifest.webmanifest",

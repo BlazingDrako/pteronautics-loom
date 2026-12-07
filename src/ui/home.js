@@ -76,6 +76,37 @@ function thread() {
 }
 
 /**
+ * The hero's coloured threads: one per layer (requirements, functions, logical, physical), weaving over and under
+ * each other across the page, with a light running along each. Static with reduced motion.
+ */
+function heroThreads() {
+  const W = 1600, H = 900;
+  const svg = s('svg', { class: 'hero-threads', viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: 'xMidYMid slice', 'aria-hidden': 'true' });
+  const defs = s('defs', {},
+    s('linearGradient', { id: 'ht-fade', x1: '0', x2: '1', y1: '0', y2: '0' },
+      s('stop', { offset: '0', 'stop-color': '#fff', 'stop-opacity': '0' }), s('stop', { offset: '0.46', 'stop-color': '#fff', 'stop-opacity': '0' }), s('stop', { offset: '0.66', 'stop-color': '#fff', 'stop-opacity': '0.85' }), s('stop', { offset: '1', 'stop-color': '#fff', 'stop-opacity': '1' })),
+    s('mask', { id: 'ht-mask' }, s('rect', { x: 0, y: 0, width: W, height: H, fill: 'url(#ht-fade)' })));
+  svg.append(defs);
+  const g = s('g', { mask: 'url(#ht-mask)' });
+  ['r', 'f', 'l', 'p'].forEach((k, i) => {
+    // a long wave; the four share a wavelength, out of phase, so they cross like weft over warp
+    const base = 400 + i * 36, amp = 90 + i * 14, ph = i * 1.35, lam = 760;
+    let d = '';
+    for (let x = -40; x <= W + 40; x += 16) {
+      const y = base + amp * Math.sin((2 * Math.PI * x) / lam + ph) + 26 * Math.sin((2 * Math.PI * x) / 310 + ph * 1.7);
+      d += `${d ? ' L' : 'M'} ${x} ${y.toFixed(1)}`;
+    }
+    const col = `var(--layer-${k})`;
+    g.append(
+      s('path', { class: 'ht-glow', d, style: `stroke:${col}` }),
+      s('path', { class: 'ht-line', d, style: `stroke:${col}` }),
+      s('path', { class: 'ht-run', d, pathLength: '1000', style: `stroke:${col};animation-delay:${-i * 2.3}s` }));
+  });
+  svg.append(g);
+  return svg;
+}
+
+/**
  * A project's place on the Systems V: the left arm fills as requirements are satisfied and functions
  * allocated, the right arm as they are verified.
  * @param {{ satisfied: number, verified: number, allocated: number, realized: number } | undefined} c
@@ -303,6 +334,7 @@ export async function mountHome(root, ctx) {
           h('button', { class: 'gb-btn gb-icon', type: 'button', 'aria-label': resolvedTheme() === 'dark' ? 'Light theme' : 'Dark theme', title: resolvedTheme() === 'dark' ? 'Light theme' : 'Dark theme', onclick: () => ctx.toggleTheme() }, icon(resolvedTheme() === 'dark' ? 'sun' : 'moon')),
           h('button', { class: 'gb-btn gb-views', type: 'button', onclick: newProject }, icon('plus'), h('span', {}, 'New project')))),
       h('section', { class: 'hero' },
+        heroThreads(),
         h('div', { class: 'hero-inner' },
           h('div', { class: 'eyebrow mono' }, 'Model-based systems engineering · SysML'),
           h('h1', { class: 'hero-title' }, 'Every requirement, ', h('em', {}, 'woven through'), ' to the part that meets it.'),
