@@ -10,25 +10,25 @@ function memoryStorage() {
 /** @param {import('../run.js').Log} log */
 export function settingsTests(log) {
   const d = defaults();
-  log('Works integration is off by default', d.integrations.works === false, JSON.stringify(d.integrations));
   log('Default notation is SysML', d.notation === 'sysml', d.notation);
   log('Inspector is shown by default', d.inspector === true);
 
   log('Garbage input falls back to defaults', JSON.stringify(sanitize('nonsense')) === JSON.stringify(d));
   log('Unknown notation is ignored', sanitize({ notation: 'uml' }).notation === 'sysml');
   log('SysML v2 notation is accepted', sanitize({ notation: 'v2' }).notation === 'v2');
-  log('Wrongly typed values are ignored', sanitize({ inspector: 'yes', integrations: { works: 1 } }).integrations.works === false);
+  log('Wrongly typed values are ignored', sanitize({ inspector: 'yes', grid: 1 }).inspector === true && sanitize({ grid: 1 }).grid === true);
+  log('Old integration settings are dropped', !('integrations' in sanitize({ integrations: { works: true } })));
   log('Unknown keys are dropped', !('evil' in sanitize({ evil: true })));
 
   const mem = memoryStorage();
   const a = createSettings(mem);
   let calls = 0;
   a.subscribe(() => { calls++; });
-  a.update((s) => { s.notation = 'guided'; s.integrations.works = true; });
+  a.update((s) => { s.notation = 'guided'; s.grid = false; });
   log('update() notifies subscribers once', calls === 1, calls);
-  log('update() changes the state', a.get().notation === 'guided' && a.get().integrations.works === true);
+  log('update() changes the state', a.get().notation === 'guided' && a.get().grid === false);
   const b = createSettings(mem);
-  log('Settings persist to storage and load back', b.get().notation === 'guided' && b.get().integrations.works === true, mem.m.get('loom-settings'));
+  log('Settings persist to storage and load back', b.get().notation === 'guided' && b.get().grid === false, mem.m.get('loom-settings'));
 
   mem.setItem('loom-settings', '{not json');
   log('A damaged stored record loads as defaults', createSettings(mem).get().notation === 'sysml');

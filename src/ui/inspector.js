@@ -347,10 +347,6 @@ export function createInspector(ctx) {
         h('button', { class: 'btn sm', type: 'button', onclick: () => ctx.openPrefs?.('keys') }, icon('keyboard'), 'Shortcuts'),
         h('button', { class: 'btn sm', type: 'button', onclick: () => ctx.openPrefs?.('presets') }, icon('eye'), 'View presets')),
       ctx.newProfile ? h('div', { class: 'insp-actions' }, h('button', { class: 'btn sm', type: 'button', onclick: () => ctx.newProfile?.() }, icon('tag'), 'New profile (your own stereotypes)')) : null,
-      h('div', { class: 'sec' }, 'Integrations'),
-      h('div', { class: 'opt' },
-        h('span', {}, 'Pteronautics Works', h('small', {}, st.integrations.works ? 'On · values and analyses from Works' : 'Off · Loom runs on its own')),
-        h('button', { class: 'switch', type: 'button', role: 'switch', 'aria-checked': String(st.integrations.works), 'aria-label': 'Link Pteronautics Works', onclick: () => ctx.commands.run('integrations.works') })),
     ];
   }
 

@@ -40,17 +40,10 @@ commands.add({ id: 'theme.toggle', title: 'Switch light / dark theme', group: 'V
 commands.add({ id: 'view.inspector', title: 'Show or hide the properties of the selection', group: 'View', keys: 'Mod+.', keywords: ['properties', 'inspector', 'specification', 'edit', 'panel'], enabled: inProject, run: () => ws?.toggleProps() });
 commands.add({ id: 'view.sidebar', title: 'Show or hide the sidebar', group: 'View', keys: 'Mod+B', keywords: ['model browser', 'tree', 'panel', 'focus', 'space'], enabled: inProject, run: () => settings.update((s) => { s.sidebar = !s.sidebar; }) });
 commands.add({ id: 'view.density', title: 'Switch compact view on or off', group: 'View', keywords: ['compact', 'dense', 'density', 'small', 'space'], run: () => settings.update((s) => { s.density = s.density === 'compact' ? 'comfortable' : 'compact'; }) });
-commands.add({ id: 'project.settings', title: 'Project settings…', group: 'Project', keywords: ['project', 'properties', 'name', 'files', 'integrations', 'works'], enabled: inProject, run: () => ws?.projectSettings() });
+commands.add({ id: 'project.settings', title: 'Project settings…', group: 'Project', keywords: ['project', 'properties', 'name', 'files'], enabled: inProject, run: () => ws?.projectSettings() });
 commands.add({ id: 'notation.sysml', title: 'Notation: SysML (Block, Part property…)', group: 'View', keywords: ['stereotype', 'expert', 'v1'], run: () => settings.update((s) => { s.notation = 'sysml'; }) });
 commands.add({ id: 'notation.v2', title: 'Notation: SysML v2 (part def, part…)', group: 'View', keywords: ['v2', 'keywords'], run: () => settings.update((s) => { s.notation = 'v2'; }) });
 commands.add({ id: 'notation.guided', title: 'Notation: Guided (plain words)', group: 'View', keywords: ['beginner', 'newcomer', 'simple'], run: () => settings.update((s) => { s.notation = 'guided'; }) });
-commands.add({
-  id: 'integrations.works', title: 'Turn the Pteronautics Works link on or off', group: 'Integrations', keywords: ['works', 'integration', 'link'],
-  run: () => {
-    settings.update((s) => { s.integrations.works = !s.integrations.works; });
-    toast(settings.get().integrations.works ? 'Pteronautics Works link turned on' : 'Pteronautics Works link turned off');
-  },
-});
 commands.add({ id: 'help.shortcuts', title: 'Keyboard shortcuts', group: 'Help', keywords: ['keys', 'hotkeys', 'remap', 'change', 'customize'], run: () => openPreferences({ settings, commands }, 'keys') });
 commands.add({ id: 'prefs.open', title: 'Preferences…', group: 'General', keys: 'Mod+,', keywords: ['settings', 'options', 'customize', 'theme', 'accent', 'contrast', 'shortcuts', 'presets'], run: () => openPreferences({ settings, commands }, 'look') });
 commands.add({ id: 'prefs.presets', title: 'Manage view presets…', group: 'View', keywords: ['preset', 'view options', 'compartments', 'default'], run: () => openPreferences({ settings, commands }, 'presets') });

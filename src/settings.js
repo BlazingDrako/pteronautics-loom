@@ -1,4 +1,4 @@
-// User settings: kept in localStorage, with defaults. Integrations are OFF by default.
+// User settings: kept in localStorage, with defaults.
 
 /**
  * @typedef {'sysml' | 'v2' | 'guided'} Notation
@@ -22,7 +22,6 @@
  *   keys: Record<string, string>,          // shortcut changes: command id → combo ('' = none)
  *   presets: Preset[],                     // the user's own view presets
  *   defaultPresets: Record<string, string>, // diagram kind → preset id new diagrams start with
- *   integrations: { works: boolean },
  * }} Settings
  */
 
@@ -39,7 +38,6 @@ export function defaults() {
   return {
     notation: 'sysml', inspector: true, sidebarWidth: 260, sidebar: true, density: 'comfortable', paletteLabels: false, treeLines: false, props: null, textPane: false, textWidth: 460, problems: false, problemsH: 220,
     accent: 'blue', contrast: 'normal', grid: true, keys: {}, presets: [], defaultPresets: {},
-    integrations: { works: false },
   };
 }
 
@@ -78,7 +76,6 @@ export function sanitize(raw) {
     d.presets.push({ id: p.id, name: String(p.name || 'Preset').slice(0, 80), kind: p.kind, props });
   }
   if (r.defaultPresets && typeof r.defaultPresets === 'object') for (const [k, v] of Object.entries(r.defaultPresets)) if (/^\w{1,20}$/.test(k) && typeof v === 'string' && v.length < 60) d.defaultPresets[k] = v;
-  if (r.integrations && typeof r.integrations.works === 'boolean') d.integrations.works = r.integrations.works;
   return d;
 }
 

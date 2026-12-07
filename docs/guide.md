@@ -148,5 +148,5 @@ whole diagram. Shaped lines are kept with the diagram, in project folders too.
 
 Projects live in this browser's storage on this device (IndexedDB). Export a `.loom.json` or a
 `.zip` to back one up or move it, or save the project to a folder (Chrome, Edge and Arc) to keep
-it as SysML text in git. Nothing is sent anywhere unless you send it: the SysML v2 API and the
-optional Pteronautics Works link are off until you use them.
+it as SysML text in git. Nothing is sent anywhere unless you send it: the SysML v2 API is
+off until you use it.

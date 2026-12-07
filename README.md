@@ -9,10 +9,9 @@
 | Program | What it's for |
 | --- | --- |
 | **[Pteronautics Atlas](https://blazingdrako.github.io/pteronautics-atlas/)** | Learn how the physics works, one concept at a time, each with a live visual |
-| **Pteronautics Works** | Design whole vehicles on the same validated solvers, coupled together |
 | **Pteronautics Loom** (this repository) | Model the system: requirements, functions, logical and physical architecture, interfaces and verification, in SysML |
 
-They are separate programs under the Pteronautics name. Loom stands on its own: linking Pteronautics Works is an optional integration, **off by default**.
+They are separate programs under the Pteronautics name. Loom stands on its own.
 
 ## What works today (1.2.0 in progress: everyday tools and interfaces)
 
@@ -150,7 +149,7 @@ They are separate programs under the Pteronautics name. Loom stands on its own: 
 - **Inspector**: name, description and every property of the selected element (requirement ID, text, priority and verification method; part and port types; port direction and conjugation; values and units), its location, what it contains, and its relationships. You can add or remove relationships from here.
 - **Command palette** (⌘K): every command, plus jump-to-element by name.
 - **Notation**: SysML (Block, Part property…), SysML v2 (part def, part…) or Guided (Part type, Part…), switched live.
-- **Autosave** a moment after every change, plus the Pteronautics Works switch (off by default) and light and dark themes.
+- **Autosave** a moment after every change, and light and dark themes.
 
 **Not built yet** (at 0.10.0; the parametric diagram, simulation, validation rules, the SysML library and Cameo import have since been built): see [PLAN.md](PLAN.md).
 
@@ -211,7 +210,7 @@ Names with spaces or symbols are quoted (`'Battery Pack'`). A name finds the nea
 
 Then choose **Install app** on the Home page to have Loom in its own window, offline. The same folder can be hosted as-is on any static web host, so people need nothing installed at all. New to Loom? Start with [the user guide](docs/guide.md).
 
-Plain ES modules, no build step, no dependencies. Python 3 is the only requirement; browsers need a local server for modules. Atlas uses port 8765 and Works 8790, so all three can run side by side. `python3 serve.py 9000 --no-browser` picks another port and skips opening the browser.
+Plain ES modules, no build step, no dependencies. Python 3 is the only requirement; browsers need a local server for modules. Atlas uses port 8765, so both can run side by side. `python3 serve.py 9000 --no-browser` picks another port and skips opening the browser.
 
 ## Tests
 
@@ -232,7 +231,7 @@ Loom never needs Node to run; this is only a check.
 ## Layout
 
 ```
-index.html, css/loom.css     app page and styles (design tokens shared with Atlas and Works)
+index.html, css/loom.css     app page and styles (design tokens shared with Atlas)
 src/app.js                   startup, routing (#/ home, #/p/<id> project), commands and shortcuts
 src/commands.js              the command registry and shortcut matching
 src/settings.js              user settings with safe defaults (integrations off)

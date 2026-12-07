@@ -5,7 +5,6 @@ Loom is the systems engineering program of the Pteronautics family. It is a mode
 | Program | What it's for |
 | --- | --- |
 | Pteronautics Atlas | Learn the physics, one concept at a time |
-| Pteronautics Works | Design whole vehicles on coupled solvers |
 | **Pteronautics Loom** | Model the system: requirements, functions, architecture, interfaces and verification |
 
 Design mockup (five screens: workspace, Systems V, RFLP trace, requirements, library): https://claude.ai/artifact/GucPyhafgDe8fZ8u8V2uLD
@@ -14,7 +13,7 @@ Design mockup (five screens: workspace, Systems V, RFLP trace, requirements, lib
 
 ## 1. Principles
 
-1. **Loom stands on its own.** Pteronautics Works is an optional integration, **off by default**, turned on per project under Integrations. With it off, nothing in Loom depends on, mentions or loads Works.
+1. **Loom stands on its own.** Nothing in Loom depends on or loads another program.
 2. **The model is the truth; diagrams are views.** Every diagram, table, matrix and text file shows the same model. Removing something from a view never deletes it from the model unless you ask.
 3. **Cameo-level depth.** Nested parts several levels deep, compartments, proxy and full ports, conjugation, item flows, all the SysML diagram types, matrices and tables, and models with tens of thousands of elements.
 4. **Easy for newcomers, quick for experts.** Two notations over one model:
@@ -35,8 +34,8 @@ Design mockup (five screens: workspace, Systems V, RFLP trace, requirements, lib
 
 | Topic | Decision | Why |
 | --- | --- | --- |
-| Language | Plain ES modules, **no build step**. Types written as JSDoc and checked with `tsc --noEmit` (a dev-only check that needs Node; it is never needed to run Loom). | Same as Atlas and Works: host the folder as-is, nothing to install. Type checking keeps a large codebase safe. |
-| UI | No framework. A small keyed DOM/SVG renderer of our own (as Works does with `h()`). | Full control over performance, no dependencies, no build. |
+| Language | Plain ES modules, **no build step**. Types written as JSDoc and checked with `tsc --noEmit` (a dev-only check that needs Node; it is never needed to run Loom). | Same as Atlas: host the folder as-is, nothing to install. Type checking keeps a large codebase safe. |
+| UI | No framework. A small keyed DOM/SVG renderer of our own (`h()`). | Full control over performance, no dependencies, no build. |
 | Diagram rendering | **SVG**, with viewport culling and level-of-detail. Canvas/WebGL only if benchmarks demand it. | Crisp text and easy hit-testing and accessibility. A real SysML diagram has hundreds to low thousands of shapes, which SVG handles at 60 fps with culling. |
 | Heavy work | A Web Worker handles validation, text parsing, layout, import and search indexing. | Keeps the canvas at 60 fps. |
 | Model standard | **SysML v2 semantics internally**, with SysML v1 diagram vocabulary on top. | v2 is the current OMG standard (adopted 2025) and has a textual notation. v1 vocabulary keeps Cameo users at home. |
@@ -44,15 +43,15 @@ Design mockup (five screens: workspace, Systems V, RFLP trace, requirements, lib
 | Storage | Autosave to IndexedDB/OPFS. Open and save real folders with the File System Access API (Chromium); zip import/export elsewhere. | Works offline in any browser. |
 | Desktop | 1) A **PWA** (manifest and service worker: installable and offline). 2) A **Tauri** wrapper later, for native files and git. | A PWA costs almost nothing. Tauri is about 10 MB versus Electron's 150 MB. |
 | Layout engine | Our own layered (Sugiyama) layout and orthogonal router. dagre (MIT) is a fallback. **Not elkjs**: it is EPL-2.0, and its GPL compatibility needs checking first. | License cleanliness under GPLv3. |
-| License | **GPLv3**, free, like Atlas and Works. Copyright (C) 2026 Andrew Aguiar. | Family consistency. |
-| Repository | A new repo, `pteronautics-loom`, developed in `Pteronautics/Loom/`. Local server on port **8800** (Atlas 8765, Works 8790). | Separate program, like Works. |
+| License | **GPLv3**, free, like Atlas. Copyright (C) 2026 Andrew Aguiar. | Family consistency. |
+| Repository | A new repo, `pteronautics-loom`, developed in `Pteronautics/Loom/`. Local server on port **8800** (Atlas 8765). | Separate program, like Atlas. |
 | Commits | Authored by Andrew only. **No co-author or "generated with" lines.** | Owner's instruction. |
 | Name | Pteronautics **Loom** (it weaves the digital thread). | Matches the one-word family names. |
 
 ## 3. Architecture
 
 ```
-index.html, css/loom.css         app shell and styles (tokens shared with Atlas/Works)
+index.html, css/loom.css         app shell and styles (tokens shared with Atlas)
 src/app.js                       routing (#/ home, #/p/<project>/…) and startup
 src/model/                       the semantic model
   metamodel.js                   element kinds, allowed owners, properties, v1/v2/guided display names
@@ -84,7 +83,7 @@ src/library/                     the SysML/MBSE reference (entries as data) and 
 src/custom/                      profiles, stereotypes, view presets, themes, shortcuts
 src/ui/                          shell, model browser, inspector, command palette, panels
 src/worker/                      worker entry and message protocol
-tests/                           browser test page (same pattern as Works) and benchmarks
+tests/                           browser test page (same pattern as Atlas) and benchmarks
 samples/                         example projects (Kestrel UAS and a few small ones)
 docs/                            user docs, one page per feature
 ```
@@ -96,7 +95,6 @@ docs/                            user docs, one page per feature
 - **Notation is presentation only.** SysML, SysML v2 and Guided rename and restyle things; they never change the model.
 - **Diagram kinds are plugins.** Each kind declares its allowed elements, palette, shape renderers, connection rules and layout defaults. Adding a new view type does not touch the engine.
 - **Smart connect** uses port types, flow direction, conjugation and interface compatibility to rank candidate ports. The hint says why one is compatible or not ("direction mismatch: both are out").
-- **Works integration** is an adapter behind the Integrations switch. It can bind Loom value properties to Works document paths, and record Works analysis runs as verification evidence. Loom never imports Works code, and Works stays unaware of Loom.
 
 ## 4. Diagrams and views (target for v1.0)
 
@@ -131,9 +129,8 @@ Each milestone ends in something usable and committed. Sizes are relative: S = d
 | M7 ✓ | **Analysis and simulation** (done in 0.8.0) | L | Units and value types, constraint blocks, the parametric diagram and solver. Verification evidence on requirements with live pass/fail. Activity token simulation and state machine execution, scenario playback, and checks that explore every run. Color for behavior diagrams. |
 | M8 ✓ | **Validation and customization** (done in 0.9.0) | M | Rule engine and rule sets, problems panel, canvas badges. Profiles and stereotypes, view presets, themes, shortcut remapping. |
 | M9 ✓ | **Interop and documents** (done in 0.10.0) | L | Cameo/MagicDraw XMI import (SysML 1.x), ReqIF import/export, CSV/Excel, SysML v2 API client, document generation (HTML/PDF; .docx later). The library reference completed. |
-| M10 ✓ | **Desktop, polish, launch** (done in 1.0.0; the Tauri project is written but not yet built) | M | PWA (installable, offline), Tauri build, performance hardening, sample models, docs. Loom added to the Pteronautics family table and site alongside Atlas and Works. |
+| M10 ✓ | **Desktop, polish, launch** (done in 1.0.0; the Tauri project is written but not yet built) | M | PWA (installable, offline), Tauri build, performance hardening, sample models, docs. Loom added to the Pteronautics family table and site alongside Atlas. |
 | M11 | **Everyday tools and Cameo parity** (in progress, 1.2.0) | L | See section 10. |
-| opt | **Works integration** | S–M | After M7: the Integrations switch, value bindings, Works runs as evidence. Off by default. |
 | later | **Collaboration** | L | Model-aware diff and merge (by element id), in-app git history (isomorphic-git, MIT), then optional real-time editing. After v1.0. |
 
 **v1.0 = M0–M10.** M0–M4 alone already make a usable tool for structure, interfaces and requirements, which is the core of most MBSE work.
@@ -154,7 +151,7 @@ These are checked by a benchmark page (`tests/bench.html`) on generated models.
 
 ## 7. Testing
 
-- The same pattern as Works: `tests/index.html` runs every suite in the browser, and results land in `window.__results`. `?only=<suite>` runs one.
+- The same pattern as Atlas: `tests/index.html` runs every suite in the browser, and results land in `window.__results`. `?only=<suite>` runs one.
 - Suites:
   - model and transactions
   - metamodel rules
@@ -181,9 +178,9 @@ These are checked by a benchmark page (`tests/bench.html`) on generated models.
 
 ## 9. First steps (M0 → M1)
 
-1. Create `Loom/` with LICENSE (GPLv3), COPYRIGHT, README (with the family table), `serve.py` (port 8800), `start.command`/`start.bat`, `jsconfig.json`, fonts and tokens from Works.
+1. Create `Loom/` with LICENSE (GPLv3), COPYRIGHT, README (with the family table), `serve.py` (port 8800), `start.command`/`start.bat`, `jsconfig.json`, fonts and tokens from the family design system.
 2. App shell: brand lockup "Pteronautics LOOM", sidebar (model browser placeholder), canvas area, inspector, light/dark theme, command palette stub.
-3. Test page and runner, copied from the Works pattern.
+3. Test page and runner, copied from the family pattern.
 4. `src/model/metamodel.js`: element kinds for M1–M4 (package, part def/part, port def/port, interface def, connection, flow, attribute, requirement def/requirement, satisfy, verify, derive, refine, trace, allocate, comment), with v1, v2 and Guided display names.
 5. `src/model/store.js` + `tx.js`: the element graph, indices, transactions, undo/redo, change events, with tests.
 6. The model browser and inspector wired to the store, plus autosave to IndexedDB.

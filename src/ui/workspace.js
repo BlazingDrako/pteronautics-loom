@@ -808,7 +808,6 @@ export function mountWorkspace(root, ctx) {
       problemsPill(),
       h('span', { class: 'grow' }),
       h('button', { class: 'pill notation-pill', type: 'button', 'aria-haspopup': 'menu', title: 'Change the notation: the names Loom uses (the model stays the same)', onclick: (/** @type {Event} */ e) => notationMenu(/** @type {HTMLElement} */ (e.currentTarget)) }, st.notation === 'guided' ? 'Guided notation' : st.notation === 'v2' ? 'SysML v2 notation' : 'SysML notation', icon('chevDown')),
-      st.integrations.works ? h('span', { class: 'pill accent' }, 'Works linked') : null,
     ].filter((x) => x !== null));
   }
 

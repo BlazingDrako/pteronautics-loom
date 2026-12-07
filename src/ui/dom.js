@@ -1,4 +1,4 @@
-// Small DOM helpers (no framework), the same shape as Pteronautics Works' src/ui/dom.js.
+// Small DOM helpers (no framework).
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
 /** @typedef {Record<string, any> | null | undefined} Attrs */
@@ -123,7 +123,7 @@ export function icon(name) {
   return el;
 }
 
-// The Pteronautics mark: the same drawing as Atlas and Works, colored by the theme
+// The Pteronautics mark: the same drawing as Atlas, colored by the theme
 export const BRAND_SVG = `<svg viewBox="0 4 100 100" aria-hidden="true">
 <path class="bm-fill" d="M50 10 L54 24 L53 36 C62 35 70 33 78 31 C86 36 92 44 96 54 C80 52 68 56 60 66 L56 76 L50 70 L44 76 L40 66 C32 56 20 52 4 54 C8 44 14 36 22 31 C30 33 38 35 47 36 L46 24 Z"/>
 <path class="bm-line" d="M50 10 L54 24 L53 36 C62 35 70 33 78 31 C86 36 92 44 96 54 C80 52 68 56 60 66 L56 76 L50 70 L44 76 L40 66 C32 56 20 52 4 54 C8 44 14 36 22 31 C30 33 38 35 47 36 L46 24 Z"/>
@@ -135,7 +135,7 @@ export function brand() {
     h('div', {}, h('div', { class: 'brand-name' }, 'Pteronautics'), h('div', { class: 'brand-sub brand-product' }, 'Loom')));
 }
 
-// ---------- theme (same behaviour as Atlas and Works: system default, or a stored choice) ----------
+// ---------- theme (same behaviour as Atlas: system default, or a stored choice) ----------
 const THEME_KEY = 'loom-theme';
 /** @returns {'light' | 'dark'} */
 export function resolvedTheme() {

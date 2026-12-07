@@ -1,4 +1,4 @@
-// Test runner for tests/index.html (same pattern as Pteronautics Works). ?only=<suite-id> runs one suite.
+// Test runner for tests/index.html (same pattern as Pteronautics Atlas). ?only=<suite-id> runs one suite.
 import { settingsTests } from './loom/settings.tests.js';
 import { commandsTests } from './loom/commands.tests.js';
 import { fuzzyTests } from './loom/fuzzy.tests.js';
