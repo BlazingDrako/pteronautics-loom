@@ -31,7 +31,7 @@
   --ease: cubic-bezier(.2, .8, .2, 1);
   --t-fast: 150ms;
   --t-med: 250ms;
-  --blur: blur(24px) saturate(140%);   /* glass: one even tint, a hairline edge, this blur; no shadow, no gradient */
+  --blur: blur(16px) saturate(140%);   /* glass: one even tint, a hairline edge, this blur; no shadow, no gradient */
 }
 
 /* ---------- light (default) ---------- */
